@@ -1,0 +1,52 @@
+export * from './common';
+export * from './station';
+export * from './ring';
+export * from './crew';
+export * from './ship';
+export * from './faction';
+export * from './economy';
+export * from './event';
+export * from './milestone';
+export * from './stationLog';
+export * from './touristReview';
+export * from './gameClock';
+
+import type { Station, Spindle } from './station';
+import type { Ring } from './ring';
+import type { CrewLeader, CrewPool, CrewSourceEvent } from './crew';
+import type { Ship } from './ship';
+import type { Faction } from './faction';
+import type {
+  BudgetLedgerEntry,
+  MineralMarket,
+  SupplyContract,
+  MiningIncident,
+  StationInventoryItem,
+} from './economy';
+import type { StationEvent } from './event';
+import type { Milestone } from './milestone';
+import type { StationLogEntry } from './stationLog';
+import type { TouristReview } from './touristReview';
+import type { GameClock } from './gameClock';
+
+/** The full in-memory shape of a save file — everything the game tracks. */
+export interface SaveGame {
+  station: Station;
+  spindle: Spindle;
+  rings: Ring[];
+  crewLeaders: CrewLeader[];
+  crewPools: CrewPool[];
+  crewSourceEvents: CrewSourceEvent[];
+  ships: Ship[];
+  factions: Faction[];
+  budgetLedger: BudgetLedgerEntry[];
+  mineralMarket: MineralMarket[];
+  supplyContracts: SupplyContract[];
+  miningIncidents: MiningIncident[];
+  stationInventory: StationInventoryItem[];
+  events: StationEvent[];
+  milestones: Milestone[];
+  stationLog: StationLogEntry[];
+  touristReviews: TouristReview[];
+  gameClock: GameClock;
+}

@@ -1,0 +1,92 @@
+import type { SqlDatabase } from '../sqlite/types';
+import type { Station } from '../../types';
+
+interface StationRow {
+  id: string;
+  name: string;
+  station_director_name: string;
+  founded_date: string;
+  current_date: string;
+  faction_affiliation: string | null;
+  treasury: number;
+  debt_interest_rate: number;
+  inflation_index: number;
+  reputation_global: number;
+  hub_flying_lessons_unlocked: number;
+  mass_balance: number;
+  total_angular_momentum: number;
+  orbital_altitude: number;
+  orbital_period: number;
+  orbital_decay_rate: number;
+}
+
+function fromRow(row: StationRow): Station {
+  return {
+    id: row.id,
+    name: row.name,
+    stationDirectorName: row.station_director_name,
+    foundedDate: row.founded_date,
+    currentDate: row.current_date,
+    factionAffiliation: (row.faction_affiliation as Station['factionAffiliation']) ?? null,
+    treasury: row.treasury,
+    debtInterestRate: row.debt_interest_rate,
+    inflationIndex: row.inflation_index,
+    reputationGlobal: row.reputation_global,
+    hubFlyingLessonsUnlocked: row.hub_flying_lessons_unlocked === 1,
+    massBalance: row.mass_balance,
+    totalAngularMomentum: row.total_angular_momentum,
+    orbitalAltitude: row.orbital_altitude,
+    orbitalPeriod: row.orbital_period,
+    orbitalDecayRate: row.orbital_decay_rate,
+  };
+}
+
+export async function getStation(db: SqlDatabase): Promise<Station | null> {
+  const row = await db.getFirstAsync<StationRow>('SELECT * FROM station LIMIT 1');
+  return row ? fromRow(row) : null;
+}
+
+export async function saveStation(db: SqlDatabase, station: Station): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO station (
+      id, name, station_director_name, founded_date, current_date, faction_affiliation,
+      treasury, debt_interest_rate, inflation_index, reputation_global,
+      hub_flying_lessons_unlocked, mass_balance, total_angular_momentum,
+      orbital_altitude, orbital_period, orbital_decay_rate
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      name = excluded.name,
+      station_director_name = excluded.station_director_name,
+      founded_date = excluded.founded_date,
+      current_date = excluded.current_date,
+      faction_affiliation = excluded.faction_affiliation,
+      treasury = excluded.treasury,
+      debt_interest_rate = excluded.debt_interest_rate,
+      inflation_index = excluded.inflation_index,
+      reputation_global = excluded.reputation_global,
+      hub_flying_lessons_unlocked = excluded.hub_flying_lessons_unlocked,
+      mass_balance = excluded.mass_balance,
+      total_angular_momentum = excluded.total_angular_momentum,
+      orbital_altitude = excluded.orbital_altitude,
+      orbital_period = excluded.orbital_period,
+      orbital_decay_rate = excluded.orbital_decay_rate`,
+    [
+      station.id,
+      station.name,
+      station.stationDirectorName,
+      station.foundedDate,
+      station.currentDate,
+      station.factionAffiliation,
+      station.treasury,
+      station.debtInterestRate,
+      station.inflationIndex,
+      station.reputationGlobal,
+      station.hubFlyingLessonsUnlocked ? 1 : 0,
+      station.massBalance,
+      station.totalAngularMomentum,
+      station.orbitalAltitude,
+      station.orbitalPeriod,
+      station.orbitalDecayRate,
+    ]
+  );
+}

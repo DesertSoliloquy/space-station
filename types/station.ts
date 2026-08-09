@@ -1,0 +1,32 @@
+import type { Currency, GameDate } from './common';
+import type { FactionName } from './faction';
+
+export interface Station {
+  id: string;
+  name: string;
+  stationDirectorName: string;
+  foundedDate: GameDate;
+  currentDate: GameDate;
+  factionAffiliation: FactionName | null;
+  treasury: Currency;
+  debtInterestRate: number;
+  inflationIndex: number;
+  reputationGlobal: number;
+  hubFlyingLessonsUnlocked: boolean;
+  massBalance: number; // 0.00-1.00
+  totalAngularMomentum: number; // kg*m^2/s, cosmetic
+  orbitalAltitude: number;
+  orbitalPeriod: number;
+  orbitalDecayRate: number;
+}
+
+/** Central hub structure. One row per station. */
+export interface Spindle {
+  id: string;
+  heatGenerated: number; // joules/tick, cosmetic
+  heatRadiated: number; // joules/tick, cosmetic
+  radiatorEfficiency: number; // 0.00-1.00, cosmetic, reads massBalance
+  newtonsRequired: number; // cosmetic
+  newtonsApplied: number; // cosmetic
+  newtonsRemainder: number; // cosmetic
+}

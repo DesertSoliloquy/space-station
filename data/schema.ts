@@ -1,0 +1,215 @@
+// SQLite schema for the save file. Table names/columns are snake_case to
+// match SQL convention; the repository layer maps them to/from the
+// camelCase TypeScript interfaces in /types.
+//
+// Grouped per space-station-phase1-data-model.md section 3, with two
+// additions not in that list: `spindle` and `station_inventory`, each of
+// which is a distinct entity (2.1b, 2.6) with no other table it naturally
+// shares with.
+
+export const SCHEMA_STATEMENTS: string[] = [
+  `CREATE TABLE IF NOT EXISTS station (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    station_director_name TEXT NOT NULL,
+    founded_date TEXT NOT NULL,
+    current_date TEXT NOT NULL,
+    faction_affiliation TEXT,
+    treasury REAL NOT NULL,
+    debt_interest_rate REAL NOT NULL,
+    inflation_index REAL NOT NULL,
+    reputation_global REAL NOT NULL,
+    hub_flying_lessons_unlocked INTEGER NOT NULL,
+    mass_balance REAL NOT NULL,
+    total_angular_momentum REAL NOT NULL,
+    orbital_altitude REAL NOT NULL,
+    orbital_period REAL NOT NULL,
+    orbital_decay_rate REAL NOT NULL
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS spindle (
+    id TEXT PRIMARY KEY,
+    heat_generated REAL NOT NULL,
+    heat_radiated REAL NOT NULL,
+    radiator_efficiency REAL NOT NULL,
+    newtons_required REAL NOT NULL,
+    newtons_applied REAL NOT NULL,
+    newtons_remainder REAL NOT NULL
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS rings (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    slot_index INTEGER NOT NULL,
+    type TEXT NOT NULL,
+    status TEXT NOT NULL,
+    tier INTEGER NOT NULL,
+    gravity_level REAL NOT NULL,
+    construction_start_date TEXT,
+    completion_date TEXT,
+    maintenance_debt REAL NOT NULL,
+    capacity_workers INTEGER NOT NULL,
+    capacity_guests INTEGER NOT NULL,
+    assigned_leader_id TEXT,
+    assigned_worker_count INTEGER NOT NULL,
+    required_worker_count INTEGER NOT NULL,
+    morale_local REAL NOT NULL,
+    radiation_shielding REAL NOT NULL,
+    radiation_exposure_risk REAL NOT NULL,
+    construction_progress_percent REAL NOT NULL,
+    agriculture_ring_type TEXT,
+    heat_generated REAL NOT NULL,
+    heat_radiated REAL NOT NULL,
+    radiator_efficiency REAL NOT NULL,
+    edge_speed REAL NOT NULL,
+    levels_json TEXT NOT NULL
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS crew_leaders (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    skill_level REAL NOT NULL,
+    age INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    assigned_ring_id TEXT,
+    morale REAL NOT NULL,
+    traits_json TEXT NOT NULL
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS crew_pools (
+    ring_id TEXT PRIMARY KEY,
+    count INTEGER NOT NULL,
+    average_skill REAL NOT NULL,
+    morale_average REAL NOT NULL,
+    vacancy_count INTEGER NOT NULL,
+    wage_index REAL NOT NULL,
+    real_wage_trend TEXT NOT NULL
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS crew_source_events (
+    id TEXT PRIMARY KEY,
+    type TEXT NOT NULL,
+    date TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    ring_id TEXT,
+    note TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_crew_source_events_date ON crew_source_events(date)`,
+
+  `CREATE TABLE IF NOT EXISTS ships (
+    id TEXT PRIMARY KEY,
+    type TEXT NOT NULL,
+    status TEXT NOT NULL,
+    location TEXT NOT NULL,
+    weeks_until_arrival INTEGER,
+    assigned_crew_leader_id TEXT,
+    condition REAL NOT NULL,
+    cargo_json TEXT NOT NULL
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS factions (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    standing REAL NOT NULL,
+    relationship_state TEXT NOT NULL,
+    last_interaction_date TEXT,
+    trade_offers_active_json TEXT NOT NULL,
+    special_flags_json TEXT NOT NULL
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS budget_ledger (
+    id TEXT PRIMARY KEY,
+    date TEXT NOT NULL,
+    category TEXT NOT NULL,
+    amount REAL NOT NULL,
+    direction TEXT NOT NULL,
+    ring_id TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_budget_ledger_date ON budget_ledger(date)`,
+
+  `CREATE TABLE IF NOT EXISTS mineral_market (
+    mineral_type TEXT PRIMARY KEY,
+    current_price REAL NOT NULL,
+    price_history_json TEXT NOT NULL
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS supply_contracts (
+    id TEXT PRIMARY KEY,
+    source TEXT NOT NULL,
+    good_type TEXT NOT NULL,
+    quality REAL NOT NULL,
+    price_modifier REAL NOT NULL,
+    defect_risk REAL
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS mining_incidents (
+    id TEXT PRIMARY KEY,
+    trigger_date TEXT NOT NULL,
+    source_faction_id TEXT NOT NULL,
+    craft_lost INTEGER NOT NULL,
+    craft_value_lost REAL NOT NULL,
+    caution_period_weeks INTEGER NOT NULL,
+    yield_reduction_percent REAL NOT NULL,
+    resolved_date TEXT
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS station_inventory (
+    id TEXT PRIMARY KEY,
+    category TEXT NOT NULL,
+    item_type TEXT NOT NULL,
+    acquired_date TEXT NOT NULL,
+    condition REAL NOT NULL,
+    purchase_cost REAL NOT NULL,
+    current_sell_value REAL NOT NULL,
+    is_listed INTEGER NOT NULL,
+    notes TEXT NOT NULL
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS events (
+    id TEXT PRIMARY KEY,
+    trigger_date TEXT NOT NULL,
+    category TEXT NOT NULL,
+    source_faction_id TEXT,
+    description TEXT NOT NULL,
+    choices_json TEXT NOT NULL,
+    resolved INTEGER NOT NULL,
+    resolution_choice_id TEXT,
+    result_summary TEXT
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS milestones (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    flavor_text TEXT NOT NULL,
+    unlocked_date TEXT,
+    trigger_condition TEXT NOT NULL
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS station_log (
+    id TEXT PRIMARY KEY,
+    date TEXT NOT NULL,
+    headline TEXT NOT NULL,
+    body TEXT NOT NULL,
+    related_entity_id TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_station_log_date ON station_log(date)`,
+
+  `CREATE TABLE IF NOT EXISTS tourist_reviews (
+    id TEXT PRIMARY KEY,
+    date TEXT NOT NULL,
+    sentiment TEXT NOT NULL,
+    author_type TEXT NOT NULL,
+    text TEXT NOT NULL,
+    ring_referenced TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_tourist_reviews_date ON tourist_reviews(date)`,
+
+  `CREATE TABLE IF NOT EXISTS game_clock (
+    id TEXT PRIMARY KEY,
+    real_minutes_per_game_week REAL NOT NULL,
+    game_start_date TEXT NOT NULL,
+    game_current_date TEXT NOT NULL,
+    game_end_date TEXT NOT NULL
+  )`,
+];
