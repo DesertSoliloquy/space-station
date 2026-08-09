@@ -23,6 +23,8 @@ export interface CrewLeader {
   assignedRingId: string | null;
   morale: number;
   traits: string[];
+  /** Game-weeks served in the current role; advances by 1 each weekly tick (Phase 2). */
+  tenureWeeks: number;
 }
 
 export type RealWageTrend = 'gaining' | 'holding' | 'falling';

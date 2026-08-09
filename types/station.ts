@@ -1,6 +1,10 @@
 import type { Currency, GameDate } from './common';
 import type { FactionName } from './faction';
 
+/** Chosen at game start; drives starting treasury/debt-interest and mining
+ * yield multipliers per space-station-economics.md section 7. */
+export type Difficulty = 'easy' | 'moderate' | 'hard';
+
 export interface Station {
   id: string;
   name: string;
@@ -8,6 +12,7 @@ export interface Station {
   foundedDate: GameDate;
   currentDate: GameDate;
   factionAffiliation: FactionName | null;
+  difficulty: Difficulty;
   treasury: Currency;
   debtInterestRate: number;
   inflationIndex: number;

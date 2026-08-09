@@ -29,6 +29,7 @@ async function main() {
     stationName: 'Ithaca Station',
     stationDirectorName: 'Rivera',
     factionAffiliation: 'lunan',
+    difficulty: 'moderate',
     gameStartDate: '2101-01-01',
   });
 

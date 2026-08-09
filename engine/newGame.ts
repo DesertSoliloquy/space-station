@@ -1,10 +1,24 @@
 // Pure, DB-free "new game" initializer — Phase 1 deliverable #5. Produces a
 // fully-formed SaveGame in memory; the caller (store layer) is responsible
 // for persisting it. See space-station-phase1-data-model.md section 5.
-import type { SaveGame, Ring, RingType, CrewPool, Faction, FactionName, StationInventoryItem } from '../types';
+import type {
+  SaveGame,
+  Ring,
+  RingType,
+  CrewPool,
+  CrewLeader,
+  CrewLeaderRole,
+  Faction,
+  FactionName,
+  StationInventoryItem,
+  Difficulty,
+} from '../types';
 import { MANDATORY_RING_SLOTS } from '../types';
 import { generateId } from './id';
 import { deriveGravityLevel, deriveEdgeSpeed } from './ringPhysics';
+import { generateCrewLeaderName } from './names';
+import { addYears } from './gameDate';
+import { STARTING_TREASURY_BY_DIFFICULTY, DEBT_INTEREST_RATE_BY_DIFFICULTY } from './economy';
 
 const ALL_FACTION_NAMES: FactionName[] = [
   'soviet',
@@ -22,13 +36,13 @@ const ALL_FACTION_NAMES: FactionName[] = [
   'anti-space-earth-lobby',
 ];
 
-const STARTING_TREASURY = 500_000;
 const STARTING_ALTITUDE_KM = 400;
 
 export interface NewGameOptions {
   stationName: string;
   stationDirectorName: string;
   factionAffiliation: FactionName;
+  difficulty: Difficulty;
   gameStartDate: string; // ISO date
 }
 
@@ -87,6 +101,23 @@ function buildEmptyCrewPool(ringId: string): CrewPool {
   };
 }
 
+// One named department head per mandatory ring at game start, so crew
+// tenure (Phase 2) has something real to advance from week one.
+function buildStartingCrewLeader(ring: Ring): CrewLeader {
+  return {
+    id: generateId(),
+    name: generateCrewLeaderName(),
+    role: ring.type as CrewLeaderRole,
+    skillLevel: 0.5,
+    age: 35 + Math.floor(Math.random() * 20),
+    status: 'active',
+    assignedRingId: ring.id,
+    morale: 75,
+    traits: [],
+    tenureWeeks: 0,
+  };
+}
+
 function buildFaction(name: FactionName, playerFaction: FactionName): Faction {
   const isPlayerFaction = name === playerFaction;
   return {
@@ -118,14 +149,8 @@ function buildComicInventoryItems(acquiredDate: string): StationInventoryItem[] 
   }));
 }
 
-function addYears(isoDate: string, years: number): string {
-  const d = new Date(isoDate);
-  d.setUTCFullYear(d.getUTCFullYear() + years);
-  return d.toISOString().slice(0, 10);
-}
-
 export function createNewGame(options: NewGameOptions): SaveGame {
-  const { stationName, stationDirectorName, factionAffiliation, gameStartDate } = options;
+  const { stationName, stationDirectorName, factionAffiliation, difficulty, gameStartDate } = options;
 
   const rings: Ring[] = (
     Object.entries(MANDATORY_RING_SLOTS) as [keyof typeof MANDATORY_RING_SLOTS, number][]
@@ -139,8 +164,9 @@ export function createNewGame(options: NewGameOptions): SaveGame {
       foundedDate: gameStartDate,
       currentDate: gameStartDate,
       factionAffiliation,
-      treasury: STARTING_TREASURY,
-      debtInterestRate: 0.05,
+      difficulty,
+      treasury: STARTING_TREASURY_BY_DIFFICULTY[difficulty],
+      debtInterestRate: DEBT_INTEREST_RATE_BY_DIFFICULTY[difficulty],
       inflationIndex: 1,
       reputationGlobal: 50,
       hubFlyingLessonsUnlocked: false,
@@ -160,7 +186,7 @@ export function createNewGame(options: NewGameOptions): SaveGame {
       newtonsRemainder: 0,
     },
     rings,
-    crewLeaders: [],
+    crewLeaders: rings.map(buildStartingCrewLeader),
     crewPools: rings.map((r) => buildEmptyCrewPool(r.id)),
     crewSourceEvents: [],
     ships: [],

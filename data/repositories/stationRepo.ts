@@ -8,6 +8,7 @@ interface StationRow {
   founded_date: string;
   current_date: string;
   faction_affiliation: string | null;
+  difficulty: string;
   treasury: number;
   debt_interest_rate: number;
   inflation_index: number;
@@ -28,6 +29,7 @@ function fromRow(row: StationRow): Station {
     foundedDate: row.founded_date,
     currentDate: row.current_date,
     factionAffiliation: (row.faction_affiliation as Station['factionAffiliation']) ?? null,
+    difficulty: row.difficulty as Station['difficulty'],
     treasury: row.treasury,
     debtInterestRate: row.debt_interest_rate,
     inflationIndex: row.inflation_index,
@@ -49,17 +51,18 @@ export async function getStation(db: SqlDatabase): Promise<Station | null> {
 export async function saveStation(db: SqlDatabase, station: Station): Promise<void> {
   await db.runAsync(
     `INSERT INTO station (
-      id, name, station_director_name, founded_date, current_date, faction_affiliation,
+      id, name, station_director_name, founded_date, current_date, faction_affiliation, difficulty,
       treasury, debt_interest_rate, inflation_index, reputation_global,
       hub_flying_lessons_unlocked, mass_balance, total_angular_momentum,
       orbital_altitude, orbital_period, orbital_decay_rate
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       name = excluded.name,
       station_director_name = excluded.station_director_name,
       founded_date = excluded.founded_date,
       current_date = excluded.current_date,
       faction_affiliation = excluded.faction_affiliation,
+      difficulty = excluded.difficulty,
       treasury = excluded.treasury,
       debt_interest_rate = excluded.debt_interest_rate,
       inflation_index = excluded.inflation_index,
@@ -77,6 +80,7 @@ export async function saveStation(db: SqlDatabase, station: Station): Promise<vo
       station.foundedDate,
       station.currentDate,
       station.factionAffiliation,
+      station.difficulty,
       station.treasury,
       station.debtInterestRate,
       station.inflationIndex,

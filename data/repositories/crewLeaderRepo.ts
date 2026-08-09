@@ -11,6 +11,7 @@ interface CrewLeaderRow {
   assigned_ring_id: string | null;
   morale: number;
   traits_json: string;
+  tenure_weeks: number;
 }
 
 function fromRow(row: CrewLeaderRow): CrewLeader {
@@ -24,6 +25,7 @@ function fromRow(row: CrewLeaderRow): CrewLeader {
     assignedRingId: row.assigned_ring_id,
     morale: row.morale,
     traits: JSON.parse(row.traits_json) as string[],
+    tenureWeeks: row.tenure_weeks,
   };
 }
 
@@ -34,8 +36,8 @@ export async function getAllCrewLeaders(db: SqlDatabase): Promise<CrewLeader[]> 
 
 export async function saveCrewLeader(db: SqlDatabase, leader: CrewLeader): Promise<void> {
   await db.runAsync(
-    `INSERT INTO crew_leaders (id, name, role, skill_level, age, status, assigned_ring_id, morale, traits_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO crew_leaders (id, name, role, skill_level, age, status, assigned_ring_id, morale, traits_json, tenure_weeks)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        name = excluded.name,
        role = excluded.role,
@@ -44,7 +46,8 @@ export async function saveCrewLeader(db: SqlDatabase, leader: CrewLeader): Promi
        status = excluded.status,
        assigned_ring_id = excluded.assigned_ring_id,
        morale = excluded.morale,
-       traits_json = excluded.traits_json`,
+       traits_json = excluded.traits_json,
+       tenure_weeks = excluded.tenure_weeks`,
     [
       leader.id,
       leader.name,
@@ -55,6 +58,7 @@ export async function saveCrewLeader(db: SqlDatabase, leader: CrewLeader): Promi
       leader.assignedRingId,
       leader.morale,
       JSON.stringify(leader.traits),
+      leader.tenureWeeks,
     ]
   );
 }

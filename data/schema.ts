@@ -15,6 +15,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     founded_date TEXT NOT NULL,
     current_date TEXT NOT NULL,
     faction_affiliation TEXT,
+    difficulty TEXT NOT NULL,
     treasury REAL NOT NULL,
     debt_interest_rate REAL NOT NULL,
     inflation_index REAL NOT NULL,
@@ -74,7 +75,8 @@ export const SCHEMA_STATEMENTS: string[] = [
     status TEXT NOT NULL,
     assigned_ring_id TEXT,
     morale REAL NOT NULL,
-    traits_json TEXT NOT NULL
+    traits_json TEXT NOT NULL,
+    tenure_weeks INTEGER NOT NULL
   )`,
 
   `CREATE TABLE IF NOT EXISTS crew_pools (
