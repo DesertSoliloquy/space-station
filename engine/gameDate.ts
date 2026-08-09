@@ -11,3 +11,8 @@ export function addYears(isoDate: string, years: number): string {
   d.setUTCFullYear(d.getUTCFullYear() + years);
   return d.toISOString().slice(0, 10);
 }
+
+export function weeksBetween(startDate: string, endDate: string): number {
+  const msPerWeek = 7 * 24 * 60 * 60 * 1000;
+  return Math.round((new Date(endDate).getTime() - new Date(startDate).getTime()) / msPerWeek);
+}

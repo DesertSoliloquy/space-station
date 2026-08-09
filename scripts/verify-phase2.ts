@@ -35,7 +35,7 @@ async function main() {
   });
 
   assert(save.station.treasury === STARTING_TREASURY_BY_DIFFICULTY.moderate, 'starting treasury matches moderate difficulty');
-  assert(save.crewLeaders.length === 3, 'three starting department heads were seeded');
+  assert(save.crewLeaders.length === 10, '3 ring-tied + 7 station-wide department heads were seeded (Phase 5)');
   assert(save.crewLeaders.every((l) => l.tenureWeeks === 0), 'crew leaders start with zero tenure');
 
   console.log('\n--- Running one weekly tick ---');

@@ -1,10 +1,19 @@
 // Procedural crew-leader name generator (see space-station-phase1-data-model.md
 // section 7 — "crew leader naming" open question, resolved as procedural).
+// space-station-content-design.md section 1.2: named leaders are
+// gender-balanced — equal numbers of women and men. Split into two
+// equal-size first-name pools and pick between them 50/50 so the
+// generated population balances out, without persisting a gender field
+// anywhere (the data model doesn't have one, and nothing else needs it).
 
-const FIRST_NAMES = [
-  'Ava', 'Marcus', 'Priya', 'Kenji', 'Lena', 'Oscar', 'Fatima', 'Dmitri',
-  'Noor', 'Callum', 'Yuki', 'Esperanza', 'Tomas', 'Aisha', 'Viktor', 'Maya',
-  'Hiroshi', 'Sofia', 'Ibrahim', 'Nadia', 'Liam', 'Chidi', 'Ingrid', 'Pavel',
+const FEMALE_FIRST_NAMES = [
+  'Ava', 'Priya', 'Lena', 'Fatima', 'Noor', 'Yuki',
+  'Esperanza', 'Aisha', 'Maya', 'Sofia', 'Nadia', 'Ingrid',
+];
+
+const MALE_FIRST_NAMES = [
+  'Marcus', 'Kenji', 'Oscar', 'Dmitri', 'Callum', 'Tomas',
+  'Viktor', 'Hiroshi', 'Ibrahim', 'Liam', 'Chidi', 'Pavel',
 ];
 
 const LAST_NAMES = [
@@ -18,5 +27,6 @@ function pick<T>(pool: T[]): T {
 }
 
 export function generateCrewLeaderName(): string {
-  return `${pick(FIRST_NAMES)} ${pick(LAST_NAMES)}`;
+  const firstNamePool = Math.random() < 0.5 ? FEMALE_FIRST_NAMES : MALE_FIRST_NAMES;
+  return `${pick(firstNamePool)} ${pick(LAST_NAMES)}`;
 }

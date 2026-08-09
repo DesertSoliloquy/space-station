@@ -1,0 +1,155 @@
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Svg, { ClipPath, Ellipse, Image as SvgImage, Rect, Defs, G } from 'react-native-svg';
+import type { Ring, RingType } from '../types';
+import { MANDATORY_RING_SLOTS } from '../types';
+import { RING_ART } from './ringArt';
+
+const ALL_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8];
+const MANDATORY_SLOTS = new Set(Object.values(MANDATORY_RING_SLOTS) as number[]);
+const THUMB_HEIGHT = 110;
+
+interface StationRenderProps {
+  rings: Ring[];
+  onTapEmptySlot: (slotIndex: number) => void;
+  onTapRing: (ring: Ring) => void;
+}
+
+// space-station-phase4-rings.md: the outside-view station render — the
+// spindle with all 8 slots, mandatory rings shown fully built, open slots
+// shown bare (no ring geometry) until construction starts. Rendered as a
+// vertical list, slot 1 (docking bay end) at top through slot 8
+// (environment/comms end) at bottom, matching the fixed mandatory-slot
+// layout from space-station-phase1-data-model.md section 2.2a.
+export default function StationRender({ rings, onTapEmptySlot, onTapRing }: StationRenderProps) {
+  const { width } = useWindowDimensions();
+  const cardWidth = Math.min(width - 40, 520);
+
+  return (
+    <View style={styles.spindleColumn}>
+      <View style={styles.spindleLine} />
+      {ALL_SLOTS.map((slot) => {
+        const ring = rings.find((r) => r.slotIndex === slot);
+        return (
+          <View key={slot} style={styles.slotRow}>
+            <View style={styles.spindleDot} />
+            {ring ? (
+              <RingThumb ring={ring} width={cardWidth} onPress={() => onTapRing(ring)} />
+            ) : (
+              <EmptySlot slotIndex={slot} width={cardWidth} onPress={() => onTapEmptySlot(slot)} />
+            )}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function EmptySlot({ slotIndex, width, onPress }: { slotIndex: number; width: number; onPress: () => void }) {
+  return (
+    <Pressable style={[styles.emptySlot, { width, height: THUMB_HEIGHT }]} onPress={onPress}>
+      <Text style={styles.emptySlotText}>Slot {slotIndex} — Empty</Text>
+      <Text style={styles.emptySlotSubtext}>Tap to build</Text>
+    </Pressable>
+  );
+}
+
+function RingThumb({ ring, width, onPress }: { ring: Ring; width: number; onPress: () => void }) {
+  const art = RING_ART[ring.type as RingType].landscape;
+  const progress = ring.status === 'active' ? 100 : ring.constructionProgressPercent;
+  // Reveal via a circle grown from the image center, radius scaled to the
+  // rect's half-diagonal so it fully covers the corners at 100% — an
+  // approximation of the elliptical-arc reveal described in the data model
+  // doc, since no per-image alpha/vector silhouette exists to trace exactly.
+  const halfDiagonal = Math.sqrt((width / 2) ** 2 + (THUMB_HEIGHT / 2) ** 2);
+  const revealRadius = (progress / 100) * halfDiagonal;
+  const clipId = `reveal-${ring.id}`;
+
+  return (
+    <Pressable onPress={onPress} style={{ width, height: THUMB_HEIGHT }}>
+      <Svg width={width} height={THUMB_HEIGHT}>
+        <Defs>
+          <ClipPath id={clipId}>
+            <Ellipse cx={width / 2} cy={THUMB_HEIGHT / 2} rx={revealRadius} ry={revealRadius} />
+          </ClipPath>
+        </Defs>
+        {/* Unbuilt layer: dimmed + darkened stand-in for "desaturated". */}
+        <SvgImage href={art} x={0} y={0} width={width} height={THUMB_HEIGHT} opacity={0.3} preserveAspectRatio="xMidYMid slice" />
+        <Rect x={0} y={0} width={width} height={THUMB_HEIGHT} fill="#000" opacity={0.35} />
+        {/* Built layer: full color, revealed by the growing clip circle. Clipping
+            a wrapping <G> rather than the <Image> directly, since clipPath applied
+            straight to an Image shape is unreliable in react-native-svg. */}
+        <G clipPath={`url(#${clipId})`}>
+          <SvgImage href={art} x={0} y={0} width={width} height={THUMB_HEIGHT} preserveAspectRatio="xMidYMid slice" />
+        </G>
+      </Svg>
+      <View style={styles.thumbLabel}>
+        <Text style={styles.thumbLabelText}>
+          Slot {ring.slotIndex} — {ring.name}
+        </Text>
+        {ring.status === 'under-construction' && (
+          <Text style={styles.thumbLabelSubtext}>{Math.round(progress)}% built</Text>
+        )}
+      </View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  spindleColumn: {
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  spindleLine: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 2,
+    backgroundColor: '#2a3444',
+  },
+  slotRow: {
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  spindleDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#4ea8de',
+    marginBottom: 4,
+  },
+  emptySlot: {
+    borderWidth: 1,
+    borderColor: '#2a3444',
+    borderStyle: 'dashed',
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptySlotText: {
+    color: '#5a6478',
+    fontSize: 14,
+  },
+  emptySlotSubtext: {
+    color: '#3d4658',
+    fontSize: 12,
+    marginTop: 4,
+  },
+  thumbLabel: {
+    position: 'absolute',
+    left: 8,
+    bottom: 8,
+  },
+  thumbLabelText: {
+    color: '#e8f4ff',
+    fontSize: 13,
+    fontWeight: '600',
+    textShadowColor: 'rgba(0,0,0,0.8)',
+    textShadowRadius: 4,
+  },
+  thumbLabelSubtext: {
+    color: '#cfe8ff',
+    fontSize: 11,
+    textShadowColor: 'rgba(0,0,0,0.8)',
+    textShadowRadius: 4,
+  },
+});

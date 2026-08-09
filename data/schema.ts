@@ -214,4 +214,16 @@ export const SCHEMA_STATEMENTS: string[] = [
     game_current_date TEXT NOT NULL,
     game_end_date TEXT NOT NULL
   )`,
+
+  `CREATE TABLE IF NOT EXISTS morning_meeting_tasks (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    cost REAL NOT NULL,
+    timeframe_weeks INTEGER NOT NULL,
+    created_date TEXT NOT NULL,
+    status TEXT NOT NULL,
+    approved_date TEXT,
+    resolved_date TEXT
+  )`,
 ];

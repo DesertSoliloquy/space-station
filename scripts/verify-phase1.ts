@@ -63,7 +63,10 @@ async function main() {
   }
 
   assert(reloaded.crewPools.length === 3, 'one crew pool exists per ring');
-  assert(reloaded.crewPools.every((p) => p.count === 0), 'crew pools start empty');
+  assert(
+    reloaded.crewPools.every((p) => p.count > 0),
+    'crew pools for the 3 already-active mandatory rings start staffed (Phase 5)'
+  );
   assert(reloaded.factions.length === 13, 'all 13 factions were seeded');
   assert(
     reloaded.factions.find((f) => f.name === 'lunan')?.relationshipState === 'ally',

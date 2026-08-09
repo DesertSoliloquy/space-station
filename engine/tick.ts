@@ -2,21 +2,44 @@
 // Pure and DB-free, same style as newGame.ts: takes a SaveGame, returns the
 // next SaveGame. The store layer is responsible for persisting the result.
 //
-// Order per the phase 2 spec:
+// Order per the phase 2 spec, extended in Phase 4 with ring construction and
+// Phase 5 with crew/morning-meeting:
 //   1. Advance GameClock.gameCurrentDate by one week.
-//   2. Accrue budget: baseline ring operating expense + debt interest.
-//      No player purchases or random events yet — just the baseline hum.
-//   3. Advance crew tenure for every named CrewLeader.
-import type { SaveGame, BudgetLedgerEntry } from '../types';
+//   2. Advance construction progress on any under-construction ring,
+//      completing any that reach 100%. Each newly-completed ring gets a
+//      named department head and its crew pool staffed — the Phase 4/5
+//      connection point.
+//   3. Accrue budget: baseline ring operating expense (now-active rings
+//      included) + debt interest. No player purchases or random events
+//      yet — just the baseline hum.
+//   4. Advance crew tenure for every named CrewLeader.
+//   5. Check the morning-meeting queue, completing any approved task whose
+//      timeframe has elapsed.
+import type { SaveGame, BudgetLedgerEntry, CrewLeader, CrewPool } from '../types';
 import { addWeeks } from './gameDate';
 import { computeWeeklyRingOperatingExpense, computeWeeklyDebtInterest } from './economy';
 import { advanceCrewLeaderTenure } from './crew';
+import { advanceRingConstruction } from './ringConstruction';
+import { buildRingLeader, seedRingCrewPool } from './orgChart';
+import { advanceMorningMeetingQueue } from './morningMeeting';
 import { generateId } from './id';
 
 export function runWeeklyTick(save: SaveGame): SaveGame {
   const nextDate = addWeeks(save.station.currentDate, 1);
+  const rings = advanceRingConstruction(save.rings, nextDate);
 
-  const ringExpense = computeWeeklyRingOperatingExpense(save.rings);
+  const previousStatusById = new Map(save.rings.map((r) => [r.id, r.status]));
+  const newlyCompletedRings = rings.filter(
+    (r) => r.status === 'active' && previousStatusById.get(r.id) === 'under-construction'
+  );
+
+  const newLeaders: CrewLeader[] = newlyCompletedRings.map(buildRingLeader);
+  const crewPools: CrewPool[] = save.crewPools.map((pool) => {
+    const completedRing = newlyCompletedRings.find((r) => r.id === pool.ringId);
+    return completedRing ? seedRingCrewPool(pool, completedRing.type) : pool;
+  });
+
+  const ringExpense = computeWeeklyRingOperatingExpense(rings);
   const debtInterest = computeWeeklyDebtInterest(save.station.treasury, save.station.debtInterestRate);
   const nextTreasury = save.station.treasury - ringExpense - debtInterest;
 
@@ -52,7 +75,10 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
       ...save.gameClock,
       gameCurrentDate: nextDate,
     },
-    crewLeaders: advanceCrewLeaderTenure(save.crewLeaders),
+    rings,
+    crewLeaders: [...advanceCrewLeaderTenure(save.crewLeaders), ...newLeaders],
+    crewPools,
     budgetLedger: [...save.budgetLedger, ...ledgerEntries],
+    morningMeetingTasks: advanceMorningMeetingQueue(save.morningMeetingTasks, nextDate),
   };
 }

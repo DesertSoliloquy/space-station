@@ -16,6 +16,19 @@ export const RING_WEEKLY_OPERATING_COST: Record<RingType, number> = {
   'tourist-arcade': 18_000_000,
 };
 
+// space-station-economics.md section 1 — total build cost per ring type
+// (4 construction phases × that type's per-phase cost).
+export const RING_TOTAL_BUILD_COST: Record<RingType, number> = {
+  'habitation-medical': 720_000_000,
+  agriculture: 480_000_000,
+  'engineering-manufacturing': 800_000_000,
+  'science-education': 640_000_000,
+  entertainment: 880_000_000,
+  'environment-comms': 560_000_000,
+  'docking-bay': 600_000_000,
+  'tourist-arcade': 1_000_000_000,
+};
+
 // space-station-economics.md section 7 — starting conditions by difficulty.
 export const STARTING_TREASURY_BY_DIFFICULTY: Record<Difficulty, number> = {
   easy: 2_800_000_000,

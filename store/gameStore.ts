@@ -8,7 +8,9 @@ import type { SqlDatabase } from '../data/sqlite/types';
 import { loadSaveGame, persistSaveGame } from '../data/saveGame';
 import { createNewGame, type NewGameOptions } from '../engine/newGame';
 import { runWeeklyTick } from '../engine/tick';
-import type { SaveGame } from '../types';
+import { startRingConstruction as startRingConstructionEngine } from '../engine/ringConstruction';
+import { generateTestTask, approveTask as approveTaskEngine, rejectTask as rejectTaskEngine } from '../engine/morningMeeting';
+import type { SaveGame, RingType } from '../types';
 
 interface GameStore {
   save: SaveGame | null;
@@ -25,6 +27,18 @@ interface GameStore {
 
   /** Runs exactly one weekly tick (manual button or the 20-real-minute timer) and persists it. */
   advanceOneWeek: (db: SqlDatabase) => Promise<void>;
+
+  /** Starts construction on an open slot. Returns an error message on failure, null on success. */
+  startRingConstruction: (db: SqlDatabase, slotIndex: number, ringType: RingType) => Promise<string | null>;
+
+  /** Debug-only: adds one placeholder task to the morning-meeting queue. */
+  generateTestTask: (db: SqlDatabase) => Promise<void>;
+
+  /** Approves a pending task, deducting its cost. Returns an error message on failure, null on success. */
+  approveTask: (db: SqlDatabase, taskId: string) => Promise<string | null>;
+
+  /** Rejects a pending task with no cost. Returns an error message on failure, null on success. */
+  rejectTask: (db: SqlDatabase, taskId: string) => Promise<string | null>;
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
@@ -54,5 +68,44 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const nextSave = runWeeklyTick(save);
     await persistSaveGame(db, nextSave);
     set({ save: nextSave });
+  },
+
+  startRingConstruction: async (db, slotIndex, ringType) => {
+    const { save } = get();
+    if (!save) return 'No active game.';
+    const result = startRingConstructionEngine(save, slotIndex, ringType);
+    if (result.error) return result.error;
+    await persistSaveGame(db, result.save);
+    set({ save: result.save });
+    return null;
+  },
+
+  generateTestTask: async (db) => {
+    const { save } = get();
+    if (!save) return;
+    const task = generateTestTask(save.station.currentDate);
+    const nextSave: SaveGame = { ...save, morningMeetingTasks: [...save.morningMeetingTasks, task] };
+    await persistSaveGame(db, nextSave);
+    set({ save: nextSave });
+  },
+
+  approveTask: async (db, taskId) => {
+    const { save } = get();
+    if (!save) return 'No active game.';
+    const result = approveTaskEngine(save, taskId);
+    if (result.error) return result.error;
+    await persistSaveGame(db, result.save);
+    set({ save: result.save });
+    return null;
+  },
+
+  rejectTask: async (db, taskId) => {
+    const { save } = get();
+    if (!save) return 'No active game.';
+    const result = rejectTaskEngine(save, taskId);
+    if (result.error) return result.error;
+    await persistSaveGame(db, result.save);
+    set({ save: result.save });
+    return null;
   },
 }));

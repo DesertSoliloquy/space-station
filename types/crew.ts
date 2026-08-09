@@ -1,5 +1,8 @@
-import type { GameDate } from './common';
+import type { Currency, GameDate } from './common';
 
+// space-station-content-design.md section 1.1 — the full org chart. The
+// first 8 map 1:1 to ring types (department head tied to that ring); the
+// remaining 7 are station-wide, not tied to any ring slot.
 export type CrewLeaderRole =
   | 'habitation-medical'
   | 'agriculture'
@@ -9,7 +12,13 @@ export type CrewLeaderRole =
   | 'environment-comms'
   | 'docking-bay'
   | 'tourist-arcade'
-  | 'station-commander';
+  | 'commerce'
+  | 'security'
+  | 'transportation'
+  | 'it'
+  | 'hr'
+  | 'logistics'
+  | 'ai-systems';
 
 export type CrewLeaderStatus = 'active' | 'on-vacation' | 'retired' | 'deceased' | 'reassigned';
 

@@ -10,6 +10,7 @@ export * from './milestone';
 export * from './stationLog';
 export * from './touristReview';
 export * from './gameClock';
+export * from './morningMeeting';
 
 import type { Station, Spindle } from './station';
 import type { Ring } from './ring';
@@ -28,6 +29,7 @@ import type { Milestone } from './milestone';
 import type { StationLogEntry } from './stationLog';
 import type { TouristReview } from './touristReview';
 import type { GameClock } from './gameClock';
+import type { MorningMeetingTask } from './morningMeeting';
 
 /** The full in-memory shape of a save file — everything the game tracks. */
 export interface SaveGame {
@@ -49,4 +51,5 @@ export interface SaveGame {
   stationLog: StationLogEntry[];
   touristReviews: TouristReview[];
   gameClock: GameClock;
+  morningMeetingTasks: MorningMeetingTask[];
 }

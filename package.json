@@ -26,7 +26,9 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "verify:phase1": "tsc -p tsconfig.verify.json && node dist-verify/scripts/verify-phase1.js",
-    "verify:phase2": "tsc -p tsconfig.verify.json && node dist-verify/scripts/verify-phase2.js"
+    "verify:phase2": "tsc -p tsconfig.verify.json && node dist-verify/scripts/verify-phase2.js",
+    "verify:phase4": "tsc -p tsconfig.verify.json && node dist-verify/scripts/verify-phase4.js",
+    "verify:phase5": "tsc -p tsconfig.verify.json && node dist-verify/scripts/verify-phase5.js"
   },
   "private": true
 }

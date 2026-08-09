@@ -1,26 +1,74 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { SaveGame } from '../types';
+import type { SaveGame, Ring, RingType } from '../types';
 import { formatStationDirectorTitle } from '../engine/titles';
+import { isMandatoryRingType } from '../engine/ringRules';
+import { CREW_ROLE_LABELS } from '../engine/roleLabels';
+import { sortTaskQueue } from '../engine/morningMeeting';
+import { useGameStore } from '../store/gameStore';
+import type { SqlDatabase } from '../data/sqlite/types';
+import StationRender from './StationRender';
+import RingTypePicker from './RingTypePicker';
+import RingDetailModal from './RingDetailModal';
 
 interface StatusScreenProps {
   save: SaveGame;
+  db: SqlDatabase;
 }
 
 // space-station-phase3-start-status-screens.md: full field layout from
 // space-station-screens.md section 2. Per that phase's explicit scope note,
 // only game date, treasury, crew count/tenure, and the director name are
-// wired to real data — every other field (rings, mass/momentum physics,
-// heat radiator, attitude jets, station worth, food/water/fuel, reputation,
+// wired to real data — every other field (mass/momentum physics, heat
+// radiator, attitude jets, station worth, food/water/fuel, reputation,
 // fleet, suites, other purchase counts) is a clearly-labeled placeholder,
-// since those systems don't exist yet.
+// since those systems don't exist yet. Rings are now real, per Phase 4.
 const PLACEHOLDER = '—';
 
-export default function StatusScreen({ save }: StatusScreenProps) {
+export default function StatusScreen({ save, db }: StatusScreenProps) {
   const insets = useSafeAreaInsets();
+  const startRingConstruction = useGameStore((s) => s.startRingConstruction);
+  const advanceOneWeek = useGameStore((s) => s.advanceOneWeek);
+  const generateTestTask = useGameStore((s) => s.generateTestTask);
+  const approveTask = useGameStore((s) => s.approveTask);
+  const rejectTask = useGameStore((s) => s.rejectTask);
+  const [pickerSlot, setPickerSlot] = useState<number | null>(null);
+  const [detailRing, setDetailRing] = useState<Ring | null>(null);
+
   const crewLeaderCount = save.crewLeaders.length;
   const crewPoolCount = save.crewPools.reduce((sum, pool) => sum + pool.count, 0);
+  const totalCrewCount = crewLeaderCount + crewPoolCount;
   const totalCrewTenureWeeks = save.crewLeaders.reduce((sum, leader) => sum + leader.tenureWeeks, 0);
+
+  const playerBuiltRings = save.rings.filter((r) => !isMandatoryRingType(r.type as RingType));
+  const showEasyNudge = save.station.difficulty === 'easy' && playerBuiltRings.length === 0;
+
+  const pendingTasks = sortTaskQueue(save.morningMeetingTasks);
+
+  const handleSelectRingType = async (ringType: RingType) => {
+    if (pickerSlot === null) return;
+    const error = await startRingConstruction(db, pickerSlot, ringType);
+    if (error) {
+      Alert.alert('Cannot build', error);
+      return;
+    }
+    setPickerSlot(null);
+  };
+
+  const handleTapRing = (ring: Ring) => {
+    if (ring.status === 'active') setDetailRing(ring);
+  };
+
+  const handleApprove = async (taskId: string) => {
+    const error = await approveTask(db, taskId);
+    if (error) Alert.alert('Cannot approve', error);
+  };
+
+  const handleReject = async (taskId: string) => {
+    const error = await rejectTask(db, taskId);
+    if (error) Alert.alert('Cannot reject', error);
+  };
 
   return (
     <ScrollView
@@ -46,13 +94,70 @@ export default function StatusScreen({ save }: StatusScreenProps) {
       </Section>
 
       <Section title="Crew">
-        <StatField label="Crew count" value={`${crewLeaderCount} leader(s), ${crewPoolCount} pool`} />
+        <StatField label="Crew count" value={`${totalCrewCount.toLocaleString()} (${crewLeaderCount} leaders + ${crewPoolCount.toLocaleString()} pool)`} />
         <StatField label="Combined leader tenure" value={`${totalCrewTenureWeeks} week(s)`} />
         <StatField label="Additional crew needed" value={PLACEHOLDER} />
       </Section>
 
+      <Section title="Leadership roster">
+        {save.crewLeaders
+          .slice()
+          .sort((a, b) => CREW_ROLE_LABELS[a.role].localeCompare(CREW_ROLE_LABELS[b.role]))
+          .map((leader) => (
+            <StatField
+              key={leader.id}
+              label={`${CREW_ROLE_LABELS[leader.role]} — ${leader.name}`}
+              value={`${leader.tenureWeeks} wk(s)`}
+            />
+          ))}
+      </Section>
+
+      <Section title="Morning meeting">
+        <Pressable style={styles.debugButton} onPress={() => generateTestTask(db)}>
+          <Text style={styles.debugButtonText}>Generate Test Task</Text>
+        </Pressable>
+        {pendingTasks.length === 0 ? (
+          <Text style={styles.easyHint}>No pending tasks.</Text>
+        ) : (
+          pendingTasks.map((task) => (
+            <View key={task.id} style={styles.taskCard}>
+              <Text style={styles.taskTitle}>{task.title}</Text>
+              <Text style={styles.taskDetail}>
+                ${task.cost.toLocaleString()} — {task.timeframeWeeks} week(s)
+              </Text>
+              <View style={styles.taskActions}>
+                <Pressable style={styles.approveButton} onPress={() => handleApprove(task.id)}>
+                  <Text style={styles.taskActionText}>Approve</Text>
+                </Pressable>
+                <Pressable style={styles.rejectButton} onPress={() => handleReject(task.id)}>
+                  <Text style={styles.taskActionText}>Reject</Text>
+                </Pressable>
+              </View>
+            </View>
+          ))
+        )}
+      </Section>
+
+      <Section title="Station">
+        <StationRender rings={save.rings} onTapEmptySlot={setPickerSlot} onTapRing={handleTapRing} />
+      </Section>
+
       <Section title="Rings">
-        <StatField label="Rings completed" value={PLACEHOLDER} />
+        {save.rings
+          .slice()
+          .sort((a, b) => a.slotIndex - b.slotIndex)
+          .map((ring) => (
+            <StatField
+              key={ring.id}
+              label={`Slot ${ring.slotIndex} — ${ring.name}`}
+              value={ring.status === 'active' ? 'Complete' : `${Math.round(ring.constructionProgressPercent)}% built`}
+            />
+          ))}
+        {showEasyNudge && (
+          <Text style={styles.easyHint}>
+            New station? A tourist-arcade ring is a strong first build for steady income.
+          </Text>
+        )}
       </Section>
 
       <Section title="Station physics">
@@ -82,12 +187,25 @@ export default function StatusScreen({ save }: StatusScreenProps) {
 
       <Section title="Other">
         <StatField label="Other purchase-item counts" value={PLACEHOLDER} />
-        {save.station.difficulty === 'easy' && (
-          <Text style={styles.easyHint}>
-            New station? A tourist-arcade ring is a strong first build for steady income.
-          </Text>
-        )}
       </Section>
+
+      <Section title="Debug tools">
+        <Pressable style={styles.debugButton} onPress={() => advanceOneWeek(db)}>
+          <Text style={styles.debugButtonText}>Advance 1 Week</Text>
+        </Pressable>
+        <Pressable style={styles.debugButton} onPress={() => advanceOneWeek(db)}>
+          <Text style={styles.debugButtonText}>Advance Construction 1 Week</Text>
+        </Pressable>
+      </Section>
+
+      <RingTypePicker
+        visible={pickerSlot !== null}
+        slotIndex={pickerSlot}
+        treasury={save.station.treasury}
+        onCancel={() => setPickerSlot(null)}
+        onSelect={handleSelectRingType}
+      />
+      <RingDetailModal ring={detailRing} onClose={() => setDetailRing(null)} />
     </ScrollView>
   );
 }
@@ -175,5 +293,59 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginTop: 8,
     fontStyle: 'italic',
+  },
+  debugButton: {
+    borderColor: '#2a3444',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  debugButtonText: {
+    color: '#8a94a6',
+    fontSize: 13,
+  },
+  taskCard: {
+    borderColor: '#2a3444',
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 8,
+  },
+  taskTitle: {
+    color: '#e8f4ff',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  taskDetail: {
+    color: '#cfe8ff',
+    fontSize: 13,
+    marginTop: 2,
+  },
+  taskActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 10,
+  },
+  approveButton: {
+    flex: 1,
+    backgroundColor: '#2f7bd6',
+    borderRadius: 6,
+    paddingVertical: 8,
+    alignItems: 'center',
+  },
+  rejectButton: {
+    flex: 1,
+    borderColor: '#5a6478',
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingVertical: 8,
+    alignItems: 'center',
+  },
+  taskActionText: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '600',
   },
 });

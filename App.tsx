@@ -73,7 +73,11 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <View style={styles.root}>
-        {save ? <StatusScreen save={save} /> : <StartScreen onConfirm={handleConfirmStart} />}
+        {save && dbRef.current ? (
+          <StatusScreen save={save} db={dbRef.current} />
+        ) : (
+          <StartScreen onConfirm={handleConfirmStart} />
+        )}
         <StatusBar style="light" />
       </View>
     </SafeAreaProvider>

@@ -5,9 +5,6 @@ import type {
   SaveGame,
   Ring,
   RingType,
-  CrewPool,
-  CrewLeader,
-  CrewLeaderRole,
   Faction,
   FactionName,
   StationInventoryItem,
@@ -16,9 +13,10 @@ import type {
 import { MANDATORY_RING_SLOTS } from '../types';
 import { generateId } from './id';
 import { deriveGravityLevel, deriveEdgeSpeed } from './ringPhysics';
-import { generateCrewLeaderName } from './names';
 import { addYears } from './gameDate';
 import { STARTING_TREASURY_BY_DIFFICULTY, DEBT_INTEREST_RATE_BY_DIFFICULTY } from './economy';
+import { buildEmptyCrewPool } from './crewPool';
+import { buildRingLeader, buildStationWideLeaders, seedRingCrewPool } from './orgChart';
 
 const ALL_FACTION_NAMES: FactionName[] = [
   'soviet',
@@ -89,35 +87,6 @@ function defaultRingName(type: RingType): string {
   }
 }
 
-function buildEmptyCrewPool(ringId: string): CrewPool {
-  return {
-    ringId,
-    count: 0,
-    averageSkill: 0,
-    moraleAverage: 75,
-    vacancyCount: 10,
-    wageIndex: 1,
-    realWageTrend: 'holding',
-  };
-}
-
-// One named department head per mandatory ring at game start, so crew
-// tenure (Phase 2) has something real to advance from week one.
-function buildStartingCrewLeader(ring: Ring): CrewLeader {
-  return {
-    id: generateId(),
-    name: generateCrewLeaderName(),
-    role: ring.type as CrewLeaderRole,
-    skillLevel: 0.5,
-    age: 35 + Math.floor(Math.random() * 20),
-    status: 'active',
-    assignedRingId: ring.id,
-    morale: 75,
-    traits: [],
-    tenureWeeks: 0,
-  };
-}
-
 function buildFaction(name: FactionName, playerFaction: FactionName): Faction {
   const isPlayerFaction = name === playerFaction;
   return {
@@ -186,8 +155,11 @@ export function createNewGame(options: NewGameOptions): SaveGame {
       newtonsRemainder: 0,
     },
     rings,
-    crewLeaders: rings.map(buildStartingCrewLeader),
-    crewPools: rings.map((r) => buildEmptyCrewPool(r.id)),
+    // The 3 mandatory rings are already active at game start, so they're
+    // immediately staffed (real headcount), not left at an empty pool
+    // waiting on construction the way a player-built ring would be.
+    crewLeaders: [...rings.map(buildRingLeader), ...buildStationWideLeaders()],
+    crewPools: rings.map((r) => seedRingCrewPool(buildEmptyCrewPool(r.id), r.type)),
     crewSourceEvents: [],
     ships: [],
     factions: ALL_FACTION_NAMES.map((name) => buildFaction(name, factionAffiliation)),
@@ -200,6 +172,7 @@ export function createNewGame(options: NewGameOptions): SaveGame {
     milestones: [],
     stationLog: [],
     touristReviews: [],
+    morningMeetingTasks: [],
     gameClock: {
       id: generateId(),
       realMinutesPerGameWeek: 20,
