@@ -77,13 +77,61 @@ removes backgrounds cleanly on these.
 /assets
   /rings
     {ring-slug}_{variant}_{orientation}.png
+  /aliens
+    {NN}_aliens_{orientation}.png
+  /fidgewick
+    {NN}_fidgewick_{orientation}.png
+  /transports
+    /local
+      local-transport_{orientation}.png
+    /mining
+      mining_{orientation}.png
   /equipment
-    {item-slug}_{variant}_{orientation}.png
+    /medical
+      medical-supplies-set_{variant}_{orientation}.png
+    /food-water
+      food-supplies-package_{orientation}.png
+      water-ice-supply-package_{orientation}.png
+      food-water_{variant}_{orientation}.png
+    /power-fuel
+      fuel-canister_{orientation}.png
+      battery-pack_{variant}_{orientation}.png
+      alien-energy-pod_{orientation}.png
+      propellant-tank-lead208_{orientation}.png
+      propellant-tank-water_{orientation}.png
+    /construction-repair
+      construction-materials-package_{variant}_{orientation}.png
+      regolith-shielding-shipment_{orientation}.png
+      repair-parts-package_{orientation}.png
+    /security
+      security-access-panel_{variant}_{orientation}.png
+      security-turret_{orientation}.png
+      security-scanner_{variant}_{orientation}.png
+    /farming
+      farming-equipment_{variant}_{orientation}.png
+    /it-services
+      it-server-set_{variant}_{orientation}.png
+      ai-logistics-contract_{orientation}.png
+    /small-craft-bay
+      small-craft-bay_{orientation}.png
   /suites
     orbital-suite_{variant}_{orientation}.png
   /screens
     start-screen_{orientation}.png
 ```
+
+The `/equipment` subfolders group items by package type purely for the
+person's own filesystem sanity while copying files in — Claude Code
+reads by filename/manifest key regardless of which subfolder something
+sits in, so this grouping is a convenience, not a hard requirement. Feel
+free to reshuffle any of it; nothing breaks if a file ends up one folder
+over from where this doc suggests.
+
+`/transports` currently only has confirmed art for `local-transport` and
+`mining`; the other ship types from the data model's `Ship.type` enum
+(Earth transport, Luna transport, rescue, outer-planet transport, supply
+shuttle, construction/repair) don't have finalized images yet — add
+their own subfolders here as that art gets made.
 
 Orbital suites are a separate asset category from rings and equipment.
 They are not attached to the spindle (not one of the 8 ring slots) and
@@ -161,20 +209,19 @@ image per type remains correct.
 | Battery pack | `battery-pack` | 2 (dark modular casing + transparent copper-cell casing) | **done** |
 | Fuel canister | `fuel-canister` | 1 | **done** |
 | Farming equipment | `farming-equipment` | 4 | **done** |
-| Medical equipment | `medical-equipment` | 4 | **done** |
 | Regolith shielding shipment | `regolith-shielding-shipment` | 1 | **done** |
 | Propellant tank (lead-208) | `propellant-tank-lead208` | 1 | **done** |
 | Propellant tank (water) | `propellant-tank-water` | 1 | **done** |
 | Construction materials package | `construction-materials-package` | 2 | **done** |
 | Small craft bay equipment | `small-craft-bay` | 1 (renamed — see Section 9) | **done** |
-| IT/server hardware | `it-server-hardware` | 1 | **done** |
 | Security equipment | see Section 10 — restructured into 3 sub-slugs | 9 total | **done** |
-| Medical supplies (purchase-tab) | `medical-supplies-set` | 1 — distinct from the `medical-equipment` set above | **done** |
+| Medical supplies (equipment + purchase-tab, merged) | `medical-supplies-set` | up to 4 (in progress — see Section 21a) | **in progress** |
 | Food & water supply (purchase-tab) | `food-water` | 3 | **done** |
 | AI logistics contract (purchase-tab) | `ai-logistics-contract` | 1 | **done** |
-| IT server (purchase-tab) | `it-server-set` | 4 — distinct from `it-server-hardware` above | **done** |
+| IT server (purchase-tab; supersedes the retired `it-server-hardware` equipment-tab item) | `it-server-set` | 4 | **done** |
 
-Every item in this table is finalized. Nothing remains outstanding.
+Every item in this table is finalized except `medical-supplies-set`,
+which is mid-consolidation — see Section 21a.
 
 ### Finalized single-item picks (variant = 1)
 
@@ -187,11 +234,6 @@ Every item in this table is finalized. Nothing remains outstanding.
   black background, glowing red porthole window, industrial pipe fitting
   on top. Chosen over multi-tank candidates, which read too much like
   the battery-pack art.
-- **`it-server-hardware`** — elongated white/gray modular transport pod
-  on sci-fi tank treads, nose-cone silhouette, black background, amber-lit
-  interior visible through reinforced windows. The tank treads were an
-  unplanned Midjourney interpretation that turned out to work well and
-  were kept deliberately.
 - **`repair-parts-package`** — worn white/red case with a tool-viewing
   window.
 - **`food-supplies-package`** — tray of almonds, berries, kiwi, and
@@ -208,9 +250,11 @@ Every item in this table is finalized. Nothing remains outstanding.
   glass hexagons (orange and white), light-trail/sparkle detail, kept on
   its black background (treatment B) rather than transparent, since the
   glass/light effect didn't survive local background removal.
-- **`medical-supplies-set`** — cream case, true-red cross, internal
-  window showing contents. A separate purchase-tab item from the
-  `medical-equipment` set above, not a duplicate of it.
+
+**Retired:** `it-server-hardware` (elongated white/gray modular
+transport pod on sci-fi tank treads) is no longer an active manifest
+entry — superseded by `it-server-set` below. Its files can stay on
+disk or be deleted; they're just not referenced anymore.
 
 ### Finalized multi-item sets
 
@@ -219,9 +263,18 @@ Every item in this table is finalized. Nothing remains outstanding.
   one: basil-only unit, mixed leafy-greens unit, sensor-dense mixed-crop
   unit, and a weathered/rustic unit. The buy screen shows this as a
   browsable 4-item set, not a randomly-rotating single slug.
-- **`medical-equipment`** (4 variants) — true red cross theme (not pink;
-  see Section 11 on the recurring color-cast issue). Finalized set,
-  unchanged from the earlier medical batch.
+- **`medical-supplies-set`** (target: 4 variants, currently
+  consolidating — see Section 21a) — merges the old separate
+  `medical-equipment` (4 variants) and `medical-supplies-set` (1
+  variant) into one purchase-tab set, since they were the same
+  purchasable thing under two different names. **Worth a visual
+  double-check before finalizing:** this doc's earlier notes describe
+  the old `medical-equipment` batch as confirmed true-red, not pink —
+  but that may be a mix-up with the separate `medical-supplies-set`
+  selection process, which explicitly did reject pink candidates (01,
+  03, 04) in favor of one true-red pick (02). Worth eyeballing
+  whichever existing files you're keeping before locking them in as
+  variants 1-2, rather than trusting either old note blindly.
 - **`battery-pack`** (2 variants) — dark modular casing, and a
   transparent casing showing copper cell blocks. Made via ChatGPT rather
   than Midjourney; square versions produced in Paintshop Pro rather than
@@ -245,9 +298,10 @@ Every item in this table is finalized. Nothing remains outstanding.
   interior lighting (an intentional exception to the project's usual
   avoid-pink rule — explicitly liked for this item), isolated on black
   and background-removed to transparent, confirmed clean on both
-  landscape and square. Distinct from `it-server-hardware` above. A
-  fifth candidate with a rounded/capsule silhouette was dropped for
-  reading too close to the finalized `battery-pack` shape.
+  landscape and square. This is now the only IT-server manifest entry —
+  `it-server-hardware` is retired. A fifth candidate with a rounded/
+  capsule silhouette was dropped for reading too close to the finalized
+  `battery-pack` shape.
 
 ---
 
@@ -406,10 +460,8 @@ how many to pick from. Updated to reflect the finalized batch:
   "mining": 1,
   "fuel-canister": 1,
   "farming-equipment": 4,
-  "medical-equipment": 4,
   "construction-materials-package": 2,
   "small-craft-bay": 1,
-  "it-server-hardware": 1,
   "security-access-panel": 4,
   "security-turret": 1,
   "security-scanner": 4,
@@ -417,19 +469,25 @@ how many to pick from. Updated to reflect the finalized batch:
   "propellant-tank-lead208": 1,
   "propellant-tank-water": 1,
   "orbital-suite": 4,
-  "medical-supplies-set": 1,
+  "medical-supplies-set": 2,
   "food-water": 3,
   "ai-logistics-contract": 1,
   "it-server-set": 4
 }
 ```
 
+`medical-supplies-set` is set to 2 for now — update it to match however
+many of the up-to-4 target variants are actually in the folder as more
+art lands (see Section 21a). `medical-equipment` and `it-server-hardware`
+are removed from this manifest entirely; they're retired, not just set
+to 0.
+
 When you add a new variant image, increment the number in the manifest
 and drop the file — no code rebuild needed. The engine reads the
 manifest at launch and picks `Math.floor(Math.random() * count) + 1`
 for each item that session, **except** for items designed as browsable
 sets rather than randomly-rotating single slugs (`farming-equipment`,
-`medical-equipment`, the `security-*` sub-slugs, `food-water`, and
+`medical-supplies-set`, the `security-*` sub-slugs, `food-water`, and
 `it-server-set`) — those show all variants together on the buy screen
 rather than picking one at random. Flag in the manifest or a separate
 `displayMode` field (`"random"` vs `"set"`) per slug so the buy-screen
@@ -439,6 +497,32 @@ code knows which behavior to use.
 
 ## 14. Outstanding items
 
-None. Every equipment, ring, transport, and purchase-tab category listed
-in Section 6 and the manifest (Section 13) has finalized art as of this
-revision.
+One: `medical-supplies-set` needs 2 more variants to reach its target
+of 4 (see Section 21a immediately below). Every other equipment, ring,
+transport, and purchase-tab category has finalized art.
+
+## 21a. Medical supplies consolidation (in progress)
+
+`medical-equipment` and `medical-supplies-set` used to be two separate
+manifest entries for what turned out to be the same purchasable thing —
+one dating from earlier in the project before the purchase-tab "set"
+pattern existed, the other created later once it did. They're now
+merged into one: `medical-supplies-set`, target 4 variants.
+
+**Current status:** 2 candidate images being kept from the earlier
+batches (pick whichever ones you're confident read as true red rather
+than pink — see the visual-double-check note in Section 6's
+`medical-supplies-set` entry above), renamed to the standard
+convention:
+
+```
+medical-supplies-set_1_landscape.png / _1_square.png
+medical-supplies-set_2_landscape.png / _2_square.png
+```
+
+**Still to do:** generate 2 more variants (or however many land you on
+a satisfying set of 4 — matching count to whatever actually gets made
+matters more than hitting exactly 4), continuing the same numbering:
+`medical-supplies-set_3_...`, `_4_...`. Put all four in
+`/assets/equipment/medical/`, replacing whatever `medical-equipment_*`
+and old single `medical-supplies-set_*` files were there before.

@@ -382,7 +382,7 @@ roughly $18M/week compared to purchasing everything.
   cash on hand, cost per set, quantity selector, extended cost
 - Buying in bulk is encouraged — no spoilage, and supply shortfalls
   hurt morale immediately
-- Multiple variant images for food set (4 variants, as per naming
+- Multiple variant images for food-water set (3 variants, as per naming
   convention doc)
 
 ---
@@ -852,3 +852,48 @@ integration code path as the other purchase types, but uses a single
 confirm-button pattern rather than a stepper control, and its asset
 cards are larger (showing interior detail at a glance) than the
 commodity item cards.
+
+---
+
+## 21. Equipment pricing index and remaining items
+
+Purchase prices for equipment items live throughout this document
+under topic-based section headers, not grouped by manifest slug. This
+section is a lookup index, plus prices for the items that weren't
+priced anywhere else.
+
+### Index — already priced elsewhere in this document
+
+| Manifest slug(s) | Price | Section |
+|---|---|---|
+| `food-supplies-package`, `water-ice-supply-package`, `food-water` | $6,800/person/week | 10 |
+| `medical-supplies-set` (formerly split between this and the now-retired `medical-equipment`) | $280,000/set | 11 |
+| `ai-logistics-contract` | $4.2M/week (or $15M/4wk, $42M/12wk) | 13 |
+| `it-server-set` (the `it-server-hardware` equipment-tab item is retired) | $3.8M/set | 13 |
+| `orbital-suite` | $420M | 19 |
+
+### Newly priced here
+
+| Manifest slug | Price |
+|---|---|
+| `fuel-canister` | $1,200,000 |
+| `propellant-tank-water` | $900,000 |
+| `propellant-tank-lead208` | $2,800,000 |
+| `battery-pack` | $3,800,000 |
+| `alien-energy-pod` | $22,000,000 |
+| `security-access-panel` | $900,000 |
+| `security-scanner` | $1,100,000 |
+| `security-turret` | $2,800,000 |
+| `farming-equipment` | $2,000,000 |
+| `regolith-shielding-shipment` | $2,400,000 |
+| `repair-parts-package` | $3,200,000 |
+| `construction-materials-package` | $7,000,000 |
+| `small-craft-bay` | $38,000,000 |
+
+The battery pack, alien energy pod, security items, and farming
+equipment prices were back-calculated from the depreciated sell-price
+ranges already listed in section 14 (working the sell formula
+backwards), so they're reasonably well anchored rather than picked in
+isolation. The rest are considered reasonable first-draft numbers at
+the right scale, worth revisiting once the economy is actually running
+in Phase 6a testing.

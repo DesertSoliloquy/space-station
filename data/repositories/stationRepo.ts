@@ -12,6 +12,7 @@ interface StationRow {
   treasury: number;
   debt_interest_rate: number;
   inflation_index: number;
+  wage_multiplier: number;
   reputation_global: number;
   hub_flying_lessons_unlocked: number;
   mass_balance: number;
@@ -33,6 +34,7 @@ function fromRow(row: StationRow): Station {
     treasury: row.treasury,
     debtInterestRate: row.debt_interest_rate,
     inflationIndex: row.inflation_index,
+    wageMultiplier: row.wage_multiplier,
     reputationGlobal: row.reputation_global,
     hubFlyingLessonsUnlocked: row.hub_flying_lessons_unlocked === 1,
     massBalance: row.mass_balance,
@@ -52,10 +54,10 @@ export async function saveStation(db: SqlDatabase, station: Station): Promise<vo
   await db.runAsync(
     `INSERT INTO station (
       id, name, station_director_name, founded_date, current_date, faction_affiliation, difficulty,
-      treasury, debt_interest_rate, inflation_index, reputation_global,
+      treasury, debt_interest_rate, inflation_index, wage_multiplier, reputation_global,
       hub_flying_lessons_unlocked, mass_balance, total_angular_momentum,
       orbital_altitude, orbital_period, orbital_decay_rate
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       name = excluded.name,
       station_director_name = excluded.station_director_name,
@@ -66,6 +68,7 @@ export async function saveStation(db: SqlDatabase, station: Station): Promise<vo
       treasury = excluded.treasury,
       debt_interest_rate = excluded.debt_interest_rate,
       inflation_index = excluded.inflation_index,
+      wage_multiplier = excluded.wage_multiplier,
       reputation_global = excluded.reputation_global,
       hub_flying_lessons_unlocked = excluded.hub_flying_lessons_unlocked,
       mass_balance = excluded.mass_balance,
@@ -84,6 +87,7 @@ export async function saveStation(db: SqlDatabase, station: Station): Promise<vo
       station.treasury,
       station.debtInterestRate,
       station.inflationIndex,
+      station.wageMultiplier,
       station.reputationGlobal,
       station.hubFlyingLessonsUnlocked ? 1 : 0,
       station.massBalance,

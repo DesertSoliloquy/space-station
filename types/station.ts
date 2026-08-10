@@ -16,6 +16,9 @@ export interface Station {
   treasury: Currency;
   debtInterestRate: number;
   inflationIndex: number;
+  /** Multiplier applied to crew payroll beyond inflation, raised by labor
+   * renegotiation (Phase 6a). Starts at 1.0. */
+  wageMultiplier: number;
   reputationGlobal: number;
   hubFlyingLessonsUnlocked: boolean;
   massBalance: number; // 0.00-1.00

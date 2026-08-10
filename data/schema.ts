@@ -19,6 +19,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     treasury REAL NOT NULL,
     debt_interest_rate REAL NOT NULL,
     inflation_index REAL NOT NULL,
+    wage_multiplier REAL NOT NULL,
     reputation_global REAL NOT NULL,
     hub_flying_lessons_unlocked INTEGER NOT NULL,
     mass_balance REAL NOT NULL,

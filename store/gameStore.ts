@@ -10,6 +10,9 @@ import { createNewGame, type NewGameOptions } from '../engine/newGame';
 import { runWeeklyTick } from '../engine/tick';
 import { startRingConstruction as startRingConstructionEngine } from '../engine/ringConstruction';
 import { generateTestTask, approveTask as approveTaskEngine, rejectTask as rejectTaskEngine } from '../engine/morningMeeting';
+import { buyEquipment as buyEquipmentEngine, buyAiLogistics as buyAiLogisticsEngine } from '../engine/purchasing';
+import { offerRaise as offerRaiseEngine } from '../engine/payroll';
+import type { AiLogisticsTier } from '../engine/equipmentCatalog';
 import type { SaveGame, RingType } from '../types';
 
 interface GameStore {
@@ -39,6 +42,15 @@ interface GameStore {
 
   /** Rejects a pending task with no cost. Returns an error message on failure, null on success. */
   rejectTask: (db: SqlDatabase, taskId: string) => Promise<string | null>;
+
+  /** Buys `quantity` of a catalog item's variant. Returns an error message on failure, null on success. */
+  buyEquipment: (db: SqlDatabase, slug: string, variantIndex: number, quantity: number) => Promise<string | null>;
+
+  /** Buys a tier of AI logistics coverage. Returns an error message on failure, null on success. */
+  buyAiLogistics: (db: SqlDatabase, weeks: AiLogisticsTier['weeks']) => Promise<string | null>;
+
+  /** Offers a raise beyond inflation. Returns an error message on failure, null on success. */
+  offerRaise: (db: SqlDatabase, raisePercent: number) => Promise<string | null>;
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
@@ -103,6 +115,36 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const { save } = get();
     if (!save) return 'No active game.';
     const result = rejectTaskEngine(save, taskId);
+    if (result.error) return result.error;
+    await persistSaveGame(db, result.save);
+    set({ save: result.save });
+    return null;
+  },
+
+  buyEquipment: async (db, slug, variantIndex, quantity) => {
+    const { save } = get();
+    if (!save) return 'No active game.';
+    const result = buyEquipmentEngine(save, slug, variantIndex, quantity);
+    if (result.error) return result.error;
+    await persistSaveGame(db, result.save);
+    set({ save: result.save });
+    return null;
+  },
+
+  buyAiLogistics: async (db, weeks) => {
+    const { save } = get();
+    if (!save) return 'No active game.';
+    const result = buyAiLogisticsEngine(save, weeks);
+    if (result.error) return result.error;
+    await persistSaveGame(db, result.save);
+    set({ save: result.save });
+    return null;
+  },
+
+  offerRaise: async (db, raisePercent) => {
+    const { save } = get();
+    if (!save) return 'No active game.';
+    const result = offerRaiseEngine(save, raisePercent);
     if (result.error) return result.error;
     await persistSaveGame(db, result.save);
     set({ save: result.save });

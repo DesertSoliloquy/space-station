@@ -6,11 +6,13 @@ import { formatStationDirectorTitle } from '../engine/titles';
 import { isMandatoryRingType } from '../engine/ringRules';
 import { CREW_ROLE_LABELS } from '../engine/roleLabels';
 import { sortTaskQueue } from '../engine/morningMeeting';
+import { computeBiweeklyPayroll, getTotalCrewCount } from '../engine/payroll';
 import { useGameStore } from '../store/gameStore';
 import type { SqlDatabase } from '../data/sqlite/types';
 import StationRender from './StationRender';
 import RingTypePicker from './RingTypePicker';
 import RingDetailModal from './RingDetailModal';
+import PurchaseScreen from './PurchaseScreen';
 
 interface StatusScreenProps {
   save: SaveGame;
@@ -33,8 +35,10 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
   const generateTestTask = useGameStore((s) => s.generateTestTask);
   const approveTask = useGameStore((s) => s.approveTask);
   const rejectTask = useGameStore((s) => s.rejectTask);
+  const offerRaise = useGameStore((s) => s.offerRaise);
   const [pickerSlot, setPickerSlot] = useState<number | null>(null);
   const [detailRing, setDetailRing] = useState<Ring | null>(null);
+  const [purchaseScreenOpen, setPurchaseScreenOpen] = useState(false);
 
   const crewLeaderCount = save.crewLeaders.length;
   const crewPoolCount = save.crewPools.reduce((sum, pool) => sum + pool.count, 0);
@@ -45,6 +49,14 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
   const showEasyNudge = save.station.difficulty === 'easy' && playerBuiltRings.length === 0;
 
   const pendingTasks = sortTaskQueue(save.morningMeetingTasks);
+
+  const stationWorth =
+    save.station.treasury + save.stationInventory.reduce((sum, item) => sum + item.currentSellValue, 0);
+  const nextPayroll = computeBiweeklyPayroll(
+    getTotalCrewCount(save),
+    save.station.wageMultiplier,
+    save.station.inflationIndex
+  );
 
   const handleSelectRingType = async (ringType: RingType) => {
     if (pickerSlot === null) return;
@@ -70,6 +82,11 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
     if (error) Alert.alert('Cannot reject', error);
   };
 
+  const handleOfferRaise = async (raisePercent: number) => {
+    const error = await offerRaise(db, raisePercent);
+    if (error) Alert.alert('Cannot offer raise', error);
+  };
+
   return (
     <ScrollView
       style={styles.container}
@@ -89,8 +106,27 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
       <Section title="Overview">
         <StatField label="Current date" value={save.station.currentDate} />
         <StatField label="Cash on hand" value={formatCurrency(save.station.treasury)} />
-        <StatField label="Station worth" value={PLACEHOLDER} />
+        <StatField label="Station worth" value={formatCurrency(stationWorth)} />
         <StatField label="Reputation" value={PLACEHOLDER} />
+      </Section>
+
+      <Section title="Purchasing">
+        <Pressable style={styles.debugButton} onPress={() => setPurchaseScreenOpen(true)}>
+          <Text style={styles.debugButtonText}>Open Purchase Screen</Text>
+        </Pressable>
+      </Section>
+
+      <Section title="Labor">
+        <StatField label="Wage multiplier" value={`${save.station.wageMultiplier.toFixed(2)}×`} />
+        <StatField label="Next biweekly payroll" value={formatCurrency(nextPayroll)} />
+        <View style={styles.taskActions}>
+          <Pressable style={styles.approveButton} onPress={() => handleOfferRaise(5)}>
+            <Text style={styles.taskActionText}>Offer 5% Raise</Text>
+          </Pressable>
+          <Pressable style={styles.approveButton} onPress={() => handleOfferRaise(10)}>
+            <Text style={styles.taskActionText}>Offer 10% Raise</Text>
+          </Pressable>
+        </View>
       </Section>
 
       <Section title="Crew">
@@ -206,6 +242,12 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
         onSelect={handleSelectRingType}
       />
       <RingDetailModal ring={detailRing} onClose={() => setDetailRing(null)} />
+      <PurchaseScreen
+        visible={purchaseScreenOpen}
+        db={db}
+        treasury={save.station.treasury}
+        onClose={() => setPurchaseScreenOpen(false)}
+      />
     </ScrollView>
   );
 }

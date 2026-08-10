@@ -137,6 +137,7 @@ export function createNewGame(options: NewGameOptions): SaveGame {
       treasury: STARTING_TREASURY_BY_DIFFICULTY[difficulty],
       debtInterestRate: DEBT_INTEREST_RATE_BY_DIFFICULTY[difficulty],
       inflationIndex: 1,
+      wageMultiplier: 1,
       reputationGlobal: 50,
       hubFlyingLessonsUnlocked: false,
       massBalance: 1,

@@ -15,6 +15,7 @@
 //   4. Advance crew tenure for every named CrewLeader.
 //   5. Check the morning-meeting queue, completing any approved task whose
 //      timeframe has elapsed.
+//   6. On payday (every 2nd week), accrue biweekly crew payroll — Phase 6a.
 import type { SaveGame, BudgetLedgerEntry, CrewLeader, CrewPool } from '../types';
 import { addWeeks } from './gameDate';
 import { computeWeeklyRingOperatingExpense, computeWeeklyDebtInterest } from './economy';
@@ -22,6 +23,7 @@ import { advanceCrewLeaderTenure } from './crew';
 import { advanceRingConstruction } from './ringConstruction';
 import { buildRingLeader, seedRingCrewPool } from './orgChart';
 import { advanceMorningMeetingQueue } from './morningMeeting';
+import { isPayday, computeBiweeklyPayroll } from './payroll';
 import { generateId } from './id';
 
 export function runWeeklyTick(save: SaveGame): SaveGame {
@@ -39,9 +41,10 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     return completedRing ? seedRingCrewPool(pool, completedRing.type) : pool;
   });
 
+  const crewLeaders = [...advanceCrewLeaderTenure(save.crewLeaders), ...newLeaders];
+
   const ringExpense = computeWeeklyRingOperatingExpense(rings);
   const debtInterest = computeWeeklyDebtInterest(save.station.treasury, save.station.debtInterestRate);
-  const nextTreasury = save.station.treasury - ringExpense - debtInterest;
 
   const ledgerEntries: BudgetLedgerEntry[] = [
     {
@@ -64,6 +67,22 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     });
   }
 
+  let payroll = 0;
+  if (isPayday(save.station.foundedDate, nextDate)) {
+    const totalCrew = crewLeaders.length + crewPools.reduce((sum, pool) => sum + pool.count, 0);
+    payroll = computeBiweeklyPayroll(totalCrew, save.station.wageMultiplier, save.station.inflationIndex);
+    ledgerEntries.push({
+      id: generateId(),
+      date: nextDate,
+      category: 'crew-payroll',
+      amount: payroll,
+      direction: 'expense',
+      ringId: null,
+    });
+  }
+
+  const nextTreasury = save.station.treasury - ringExpense - debtInterest - payroll;
+
   return {
     ...save,
     station: {
@@ -76,7 +95,7 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
       gameCurrentDate: nextDate,
     },
     rings,
-    crewLeaders: [...advanceCrewLeaderTenure(save.crewLeaders), ...newLeaders],
+    crewLeaders,
     crewPools,
     budgetLedger: [...save.budgetLedger, ...ledgerEntries],
     morningMeetingTasks: advanceMorningMeetingQueue(save.morningMeetingTasks, nextDate),

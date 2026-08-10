@@ -1,0 +1,98 @@
+// Equipment purchasing (Phase 6a — space-station-phase6a-purchasing.md).
+// Pure, DB-free, same style as the rest of the engine layer.
+import type { SaveGame, StationInventoryItem, BudgetLedgerEntry } from '../types';
+import { EQUIPMENT_CATALOG, AI_LOGISTICS_TIERS, type AiLogisticsTier } from './equipmentCatalog';
+import { generateId } from './id';
+
+export interface PurchaseResult {
+  save: SaveGame;
+  error: string | null;
+}
+
+/** Buys `quantity` of one variant of a catalog item. A single StationInventoryItem
+ * row is created for the whole purchase (purchaseCost = unitPrice × quantity) —
+ * the data model tracks condition/depreciation per acquisition, not per unit. */
+export function buyEquipment(save: SaveGame, slug: string, variantIndex: number, quantity: number): PurchaseResult {
+  const entry = EQUIPMENT_CATALOG.find((e) => e.slug === slug);
+  if (!entry) return { save, error: `Unknown item "${slug}".` };
+  if (variantIndex < 0 || variantIndex >= entry.variantCount) {
+    return { save, error: 'Invalid variant selection.' };
+  }
+  if (quantity < 1) return { save, error: 'Quantity must be at least 1.' };
+
+  const totalCost = entry.unitPrice * quantity;
+  if (save.station.treasury < totalCost) {
+    return { save, error: `Cannot afford ${entry.label} × ${quantity} (costs $${totalCost.toLocaleString()}).` };
+  }
+
+  const item: StationInventoryItem = {
+    id: generateId(),
+    category: entry.inventoryCategory,
+    itemType: entry.slug,
+    acquiredDate: save.station.currentDate,
+    condition: 1,
+    purchaseCost: totalCost,
+    currentSellValue: totalCost * 0.85,
+    isListed: false,
+    notes: quantity > 1 ? `Quantity: ${quantity}` : '',
+  };
+
+  const ledgerEntry: BudgetLedgerEntry = {
+    id: generateId(),
+    date: save.station.currentDate,
+    category: 'equipment-purchase',
+    amount: totalCost,
+    direction: 'expense',
+    ringId: null,
+  };
+
+  return {
+    error: null,
+    save: {
+      ...save,
+      station: { ...save.station, treasury: save.station.treasury - totalCost },
+      stationInventory: [...save.stationInventory, item],
+      budgetLedger: [...save.budgetLedger, ledgerEntry],
+    },
+  };
+}
+
+/** AI logistics is a tiered subscription (1/4/12 weeks), not a per-unit buy. */
+export function buyAiLogistics(save: SaveGame, weeks: AiLogisticsTier['weeks']): PurchaseResult {
+  const tier = AI_LOGISTICS_TIERS.find((t) => t.weeks === weeks);
+  if (!tier) return { save, error: `Invalid AI logistics tier: ${weeks} weeks.` };
+  if (save.station.treasury < tier.price) {
+    return { save, error: `Cannot afford ${weeks} week(s) of AI logistics (costs $${tier.price.toLocaleString()}).` };
+  }
+
+  const item: StationInventoryItem = {
+    id: generateId(),
+    category: 'consumable-durable',
+    itemType: 'ai-logistics-contract',
+    acquiredDate: save.station.currentDate,
+    condition: 1,
+    purchaseCost: tier.price,
+    currentSellValue: 0, // a service subscription, not a resellable asset
+    isListed: false,
+    notes: `${weeks} week(s) of AI logistics coverage`,
+  };
+
+  const ledgerEntry: BudgetLedgerEntry = {
+    id: generateId(),
+    date: save.station.currentDate,
+    category: 'ai-logistics-contract',
+    amount: tier.price,
+    direction: 'expense',
+    ringId: null,
+  };
+
+  return {
+    error: null,
+    save: {
+      ...save,
+      station: { ...save.station, treasury: save.station.treasury - tier.price },
+      stationInventory: [...save.stationInventory, item],
+      budgetLedger: [...save.budgetLedger, ledgerEntry],
+    },
+  };
+}
