@@ -11,35 +11,35 @@ export interface RingArt {
 
 export const RING_ART: Record<RingType, RingArt> = {
   'habitation-medical': {
-    landscape: require('../assets/rings/habitation-medical_landscape.png'),
-    portrait: require('../assets/rings/habitation-medical_portrait.png'),
+    landscape: require('../assets/rings/habitation-medical_landscape.webp'),
+    portrait: require('../assets/rings/habitation-medical_portrait.webp'),
   },
   agriculture: {
-    landscape: require('../assets/rings/agriculture_landscape.png'),
-    portrait: require('../assets/rings/agriculture_portrait.png'),
+    landscape: require('../assets/rings/agriculture_landscape.webp'),
+    portrait: require('../assets/rings/agriculture_portrait.webp'),
   },
   'engineering-manufacturing': {
-    landscape: require('../assets/rings/engineering-manufacturing_landscape.png'),
-    portrait: require('../assets/rings/engineering-manufacturing_portrait.png'),
+    landscape: require('../assets/rings/engineering-manufacturing_landscape.webp'),
+    portrait: require('../assets/rings/engineering-manufacturing_portrait.webp'),
   },
   'science-education': {
-    landscape: require('../assets/rings/science-education_landscape.png'),
-    portrait: require('../assets/rings/science-education_portrait.png'),
+    landscape: require('../assets/rings/science-education_landscape.webp'),
+    portrait: require('../assets/rings/science-education_portrait.webp'),
   },
   entertainment: {
-    landscape: require('../assets/rings/entertainment_landscape.png'),
-    portrait: require('../assets/rings/entertainment_portrait.png'),
+    landscape: require('../assets/rings/entertainment_landscape.webp'),
+    portrait: require('../assets/rings/entertainment_portrait.webp'),
   },
   'environment-comms': {
-    landscape: require('../assets/rings/environment-comms_landscape.png'),
-    portrait: require('../assets/rings/environment-comms_portrait.png'),
+    landscape: require('../assets/rings/environment-comms_landscape.webp'),
+    portrait: require('../assets/rings/environment-comms_portrait.webp'),
   },
   'docking-bay': {
-    landscape: require('../assets/rings/docking-bay_landscape.png'),
-    portrait: require('../assets/rings/docking-bay_portrait.png'),
+    landscape: require('../assets/rings/docking-bay_landscape.webp'),
+    portrait: require('../assets/rings/docking-bay_portrait.webp'),
   },
   'tourist-arcade': {
-    landscape: require('../assets/rings/tourist-arcade_landscape.png'),
-    portrait: require('../assets/rings/tourist-arcade_portrait.png'),
+    landscape: require('../assets/rings/tourist-arcade_landscape.webp'),
+    portrait: require('../assets/rings/tourist-arcade_portrait.webp'),
   },
 };

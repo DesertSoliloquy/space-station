@@ -13,8 +13,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const LANDSCAPE_BACKGROUND = require('../assets/screens/start-screen_landscape.png');
-const PORTRAIT_BACKGROUND = require('../assets/screens/start-screen_portrait.png');
+const LANDSCAPE_BACKGROUND = require('../assets/screens/start-screen_landscape.webp');
+const PORTRAIT_BACKGROUND = require('../assets/screens/start-screen_portrait.webp');
 
 interface StartScreenProps {
   onConfirm: (stationDirectorName: string) => void;

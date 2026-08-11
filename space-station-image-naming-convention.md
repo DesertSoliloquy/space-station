@@ -11,6 +11,18 @@ images (`medical-supplies-set`, `food-water`, `ai-logistics-contract`,
 `it-server-set`) are added. Nothing remains outstanding as of this
 revision. See Section 11 for lessons learned along the way.
 
+**Format note (all filenames below already reflect this):** every
+image file uses `.webp`, not `.png`, project-wide — switched to cut
+total asset size (the original PNG set ran several hundred MB) while
+keeping transparency on the background-removed equipment and ring
+images, which plain JPG can't do. Midjourney exports as PNG; convert
+each file to WebP before adding it to the project (a free browser
+tool like Squoosh works well for this — no install needed, drag a
+file in, export as WebP). If you're reading an older note anywhere in
+this project that shows a `.png` filename, treat it as `.webp` — this
+document has already been updated throughout, but other places
+(chat history, earlier file versions) may not have been.
+
 ---
 
 ## 1. The rules
@@ -21,7 +33,7 @@ revision. See Section 11 for lessons learned along the way.
 - **No spaces, no random IDs, no version numbers baked into the name**
   (if you regenerate an image, overwrite the file — don't append `_v2`;
   the game only ever looks for one exact filename per asset).
-- **Always `.png`**.
+- **Always `.webp`**.
 - **No drop shadows, glows, or vignettes baked into the art.** The app
   adds its own card borders and shadows.
 
@@ -76,48 +88,48 @@ removes backgrounds cleanly on these.
 ```
 /assets
   /rings
-    {ring-slug}_{variant}_{orientation}.png
+    {ring-slug}_{variant}_{orientation}.webp
   /aliens
-    {NN}_aliens_{orientation}.png
+    {NN}_aliens_{orientation}.webp
   /fidgewick
-    {NN}_fidgewick_{orientation}.png
+    {NN}_fidgewick_{orientation}.webp
   /transports
     /local
-      local-transport_{orientation}.png
+      local-transport_{orientation}.webp
     /mining
-      mining_{orientation}.png
+      mining_{orientation}.webp
   /equipment
     /medical
-      medical-supplies-set_{variant}_{orientation}.png
+      medical-supplies-set_{variant}_{orientation}.webp
     /food-water
-      food-supplies-package_{orientation}.png
-      water-ice-supply-package_{orientation}.png
-      food-water_{variant}_{orientation}.png
+      food-supplies-package_{orientation}.webp
+      water-ice-supply-package_{orientation}.webp
+      food-water_{variant}_{orientation}.webp
     /power-fuel
-      fuel-canister_{orientation}.png
-      battery-pack_{variant}_{orientation}.png
-      alien-energy-pod_{orientation}.png
-      propellant-tank-lead208_{orientation}.png
-      propellant-tank-water_{orientation}.png
+      fuel-canister_{orientation}.webp
+      battery-pack_{variant}_{orientation}.webp
+      alien-energy-pod_{orientation}.webp
+      propellant-tank-lead208_{orientation}.webp
+      propellant-tank-water_{orientation}.webp
     /construction-repair
-      construction-materials-package_{variant}_{orientation}.png
-      regolith-shielding-shipment_{orientation}.png
-      repair-parts-package_{orientation}.png
+      construction-materials-package_{variant}_{orientation}.webp
+      regolith-shielding-shipment_{orientation}.webp
+      repair-parts-package_{orientation}.webp
     /security
-      security-access-panel_{variant}_{orientation}.png
-      security-turret_{orientation}.png
-      security-scanner_{variant}_{orientation}.png
+      security-access-panel_{variant}_{orientation}.webp
+      security-turret_{orientation}.webp
+      security-scanner_{variant}_{orientation}.webp
     /farming
-      farming-equipment_{variant}_{orientation}.png
+      farming-equipment_{variant}_{orientation}.webp
     /it-services
-      it-server-set_{variant}_{orientation}.png
-      ai-logistics-contract_{orientation}.png
+      it-server-set_{variant}_{orientation}.webp
+      ai-logistics-contract_{orientation}.webp
     /small-craft-bay
-      small-craft-bay_{orientation}.png
+      small-craft-bay_{orientation}.webp
   /suites
-    orbital-suite_{variant}_{orientation}.png
+    orbital-suite_{variant}_{orientation}.webp
   /screens
-    start-screen_{orientation}.png
+    start-screen_{orientation}.webp
 ```
 
 The `/equipment` subfolders group items by package type purely for the
@@ -140,8 +152,8 @@ and portrait orientations (portrait = landscape rotated 90° left,
 same as rings). Manifest entry: `"orbital-suite": 4`.
 
 `start-screen` is a single full-bleed image, not composited or removed
-at runtime — delivered as `start-screen_landscape.png` (1920×1080) and
-`start-screen_portrait.png` (1080×1920, a direct 90° rotation of the
+at runtime — delivered as `start-screen_landscape.webp` (1920×1080) and
+`start-screen_portrait.webp` (1080×1920, a direct 90° rotation of the
 same source image). See `space-station-screens.md` for the final
 prompt and how it was produced.
 
@@ -154,16 +166,16 @@ the same image rotated 90°, so **1792×2688px**.
 
 | Filename | Ring type | Background treatment |
 |---|---|---|
-| `habitation-medical_landscape.png` / `_portrait.png` | Habitation & medical | B — black kept |
-| `agriculture-type1_{variant}_landscape.png` / `_portrait.png` | Agriculture — Type 1 solid hull (variants 1–3) | A or B |
-| `agriculture-type2_{variant}_landscape.png` / `_portrait.png` | Agriculture — Type 2 glass landscape (variants 1–5) | A |
-| `agriculture-type3_{variant}_landscape.png` / `_portrait.png` | Agriculture — Type 3 glass hub-spoke (variants 1–2) | A |
-| `engineering-manufacturing_landscape.png` / `_portrait.png` | Engineering, manufacturing, maintenance | B — black kept |
-| `science-education_landscape.png` / `_portrait.png` | Science, education, libraries | A — transparent |
-| `entertainment_landscape.png` / `_portrait.png` | Entertainment | A or B — depends on generated layout |
-| `environment-comms_landscape.png` / `_portrait.png` | Environmental control & communications | A or B — depends on generated layout |
-| `docking-bay_landscape.png` / `_portrait.png` | Docking bay | B — black kept |
-| `tourist-arcade_landscape.png` / `_portrait.png` | Tourist & arcade | A or B — depends on generated layout |
+| `habitation-medical_landscape.webp` / `_portrait.webp` | Habitation & medical | B — black kept |
+| `agriculture-type1_{variant}_landscape.webp` / `_portrait.webp` | Agriculture — Type 1 solid hull (variants 1–3) | A or B |
+| `agriculture-type2_{variant}_landscape.webp` / `_portrait.webp` | Agriculture — Type 2 glass landscape (variants 1–5) | A |
+| `agriculture-type3_{variant}_landscape.webp` / `_portrait.webp` | Agriculture — Type 3 glass hub-spoke (variants 1–2) | A |
+| `engineering-manufacturing_landscape.webp` / `_portrait.webp` | Engineering, manufacturing, maintenance | B — black kept |
+| `science-education_landscape.webp` / `_portrait.webp` | Science, education, libraries | A — transparent |
+| `entertainment_landscape.webp` / `_portrait.webp` | Entertainment | A or B — depends on generated layout |
+| `environment-comms_landscape.webp` / `_portrait.webp` | Environmental control & communications | A or B — depends on generated layout |
+| `docking-bay_landscape.webp` / `_portrait.webp` | Docking bay | B — black kept |
+| `tourist-arcade_landscape.webp` / `_portrait.webp` | Tourist & arcade | A or B — depends on generated layout |
 
 For rings marked "A or B — depends on generated layout": inspect the
 generated image. If the ring has no enclosed interior structure, use
@@ -186,14 +198,14 @@ This section replaces the old "suggested candidates" table with the
 
 | Filename (landscape) | Filename (square) | Craft type |
 |---|---|---|
-| `local-transport_landscape.png` | `local-transport_square.png` | Local crew transport |
-| `earth-transport_landscape.png` | `earth-transport_square.png` | Earth transport |
-| `luna-transport_landscape.png` | `luna-transport_square.png` | Luna transport |
-| `rescue_landscape.png` | `rescue_square.png` | Rescue craft |
-| `outer-planet-transport_landscape.png` | `outer-planet-transport_square.png` | Outer-planet transport |
-| `supply-shuttle_landscape.png` | `supply-shuttle_square.png` | Supply shuttle |
-| `construction-repair_landscape.png` | `construction-repair_square.png` | Construction/repair craft |
-| `mining_landscape.png` | `mining_square.png` | Mining craft |
+| `local-transport_landscape.webp` | `local-transport_square.webp` | Local crew transport |
+| `earth-transport_landscape.webp` | `earth-transport_square.webp` | Earth transport |
+| `luna-transport_landscape.webp` | `luna-transport_square.webp` | Luna transport |
+| `rescue_landscape.webp` | `rescue_square.webp` | Rescue craft |
+| `outer-planet-transport_landscape.webp` | `outer-planet-transport_square.webp` | Outer-planet transport |
+| `supply-shuttle_landscape.webp` | `supply-shuttle_square.webp` | Supply shuttle |
+| `construction-repair_landscape.webp` | `construction-repair_square.webp` | Construction/repair craft |
+| `mining_landscape.webp` | `mining_square.webp` | Mining craft |
 
 Ships are identifiable designs, not generic commodities, so a single
 image per type remains correct.
@@ -323,8 +335,8 @@ disk or be deleted; they're just not referenced anymore.
 ## 8. If you add a new item later
 
 Pick a lowercase, hyphenated slug not already in use. Equipment:
-`{slug}_landscape.png` / `{slug}_square.png`. Rings:
-`{slug}_landscape.png` / `{slug}_portrait.png`. As long as the slug
+`{slug}_landscape.webp` / `{slug}_square.webp`. Rings:
+`{slug}_landscape.webp` / `{slug}_portrait.webp`. As long as the slug
 is unique and the pattern matches, no code changes are needed beyond
 registering the new item in its data table.
 
@@ -374,7 +386,7 @@ structure:
 | `security-scanner` | 4 | Handheld security devices — stun-gun-style scanner, boxy dual-screen unit, wand-style scanner, chrome/gold flashlight-style scanner |
 
 **9 total images** across the category, all following the standard
-`{slug}_{variant}_{orientation}.png` pattern like any other multi-variant
+`{slug}_{variant}_{orientation}.webp` pattern like any other multi-variant
 item. If you'd rather keep this simpler — e.g., collapse it back to a
 single `security-equipment` slug with 9 variants shown as one browsable
 set, the way `farming-equipment` works — that's a valid alternative;
@@ -419,8 +431,8 @@ not just this one.
   look). When a category is starting to blend into its neighbors, change
   the object's actual shape/function, not just its surface dressing.
 - **Numbered candidate filenames.** When reviewing multiple candidates
-  before choosing a final image, plain sequential numbers (`01.png`,
-  `02.png`, `03.png`...) are the easiest to manage and discuss against —
+  before choosing a final image, plain sequential numbers (`01.webp`,
+  `02.webp`, `03.webp`...) are the easiest to manage and discuss against —
   this is a review-stage convention only, distinct from the final
   delivered filenames in this document.
 
@@ -516,8 +528,8 @@ than pink — see the visual-double-check note in Section 6's
 convention:
 
 ```
-medical-supplies-set_1_landscape.png / _1_square.png
-medical-supplies-set_2_landscape.png / _2_square.png
+medical-supplies-set_1_landscape.webp / _1_square.webp
+medical-supplies-set_2_landscape.webp / _2_square.webp
 ```
 
 **Still to do:** generate 2 more variants (or however many land you on

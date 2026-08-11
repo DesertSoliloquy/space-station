@@ -62,8 +62,8 @@ The raw render included a glowing border/frame around the texture; that
 border was manually cropped out afterward (not part of the prompt
 result), and the crop was resized to land on exact 9:16 in the process.
 
-Delivered as two orientation variants: `start-screen_landscape.png`
-(1920×1080) and `start-screen_portrait.png` (1080×1920) — see the
+Delivered as two orientation variants: `start-screen_landscape.webp`
+(1920×1080) and `start-screen_portrait.webp` (1080×1920) — see the
 image-naming-convention doc.
 
 ---
