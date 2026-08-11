@@ -8,6 +8,7 @@ interface TouristReviewRow {
   author_type: string;
   text: string;
   ring_referenced: string | null;
+  dots: number;
 }
 
 function fromRow(row: TouristReviewRow): TouristReview {
@@ -18,6 +19,7 @@ function fromRow(row: TouristReviewRow): TouristReview {
     authorType: row.author_type as TouristReview['authorType'],
     text: row.text,
     ringReferenced: row.ring_referenced,
+    dots: row.dots,
   };
 }
 
@@ -28,7 +30,7 @@ export async function getAllTouristReviews(db: SqlDatabase): Promise<TouristRevi
 
 export async function insertTouristReview(db: SqlDatabase, review: TouristReview): Promise<void> {
   await db.runAsync(
-    `INSERT INTO tourist_reviews (id, date, sentiment, author_type, text, ring_referenced) VALUES (?, ?, ?, ?, ?, ?)`,
-    [review.id, review.date, review.sentiment, review.authorType, review.text, review.ringReferenced]
+    `INSERT INTO tourist_reviews (id, date, sentiment, author_type, text, ring_referenced, dots) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [review.id, review.date, review.sentiment, review.authorType, review.text, review.ringReferenced, review.dots]
   );
 }

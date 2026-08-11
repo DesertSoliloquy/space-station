@@ -14,6 +14,7 @@ import RingTypePicker from './RingTypePicker';
 import RingDetailModal from './RingDetailModal';
 import PurchaseScreen from './PurchaseScreen';
 import MiningOperationsScreen from './MiningOperationsScreen';
+import StationNewsScreen from './StationNewsScreen';
 
 interface StatusScreenProps {
   save: SaveGame;
@@ -41,6 +42,7 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
   const [detailRing, setDetailRing] = useState<Ring | null>(null);
   const [purchaseScreenOpen, setPurchaseScreenOpen] = useState(false);
   const [miningScreenOpen, setMiningScreenOpen] = useState(false);
+  const [newsScreenOpen, setNewsScreenOpen] = useState(false);
 
   const crewLeaderCount = save.crewLeaders.length;
   const crewPoolCount = save.crewPools.reduce((sum, pool) => sum + pool.count, 0);
@@ -66,6 +68,20 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
     getTotalCrewCount(save),
     save.station.wageMultiplier,
     save.station.inflationIndex
+  );
+  const occupiedSuiteCount = save.orbitalSuites.filter((s) => s.occupied).length;
+
+  // space-station-content-design.md 5.10 "Morning meeting flag" — 0-3 dot
+  // reviews from this week's tick surface here as information only, same
+  // "no player action needed" pattern as the mining briefing.
+  const lowDotReviewsThisWeek = save.touristReviews.filter(
+    (r) => r.date === save.station.currentDate && r.dots <= 3
+  );
+
+  // space-station-phase7a-addendum-suite-rerental.md — vacancy and
+  // re-rental are informational-only, same pattern as the review flag.
+  const suiteStatusEntriesThisWeek = save.stationLog.filter(
+    (e) => e.date === save.station.currentDate && (e.category === 'suite-vacancy' || e.category === 'suite-re-rental')
   );
 
   const handleSelectRingType = async (ringType: RingType) => {
@@ -182,6 +198,25 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
             </View>
           ))
         )}
+        {lowDotReviewsThisWeek.map((review) => (
+          <View key={review.id} style={styles.taskCard}>
+            <Text style={styles.taskTitle}>
+              {review.dots === 0
+                ? 'Station Director, we have received a zero-dot review. I feel you should be aware.'
+                : `Station Director, a recent guest left a ${review.dots}-dot review.`}
+            </Text>
+            <Text style={styles.taskDetail}>
+              Their comment: "{review.text.slice(0, 80)}
+              {review.text.length > 80 ? '...' : ''}"
+            </Text>
+          </View>
+        ))}
+        {suiteStatusEntriesThisWeek.map((entry) => (
+          <View key={entry.id} style={styles.taskCard}>
+            <Text style={styles.taskTitle}>{entry.headline}</Text>
+            <Text style={styles.taskDetail}>{entry.body}</Text>
+          </View>
+        ))}
       </Section>
 
       <Section title="Station">
@@ -228,9 +263,15 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
         <StatField label="Ships outbound to mining" value={String(outboundShips.length)} />
         <StatField label="Ships inbound from mining" value={String(inboundShips.length)} />
         <StatField label="Inbound mineral value" value={`$${Math.round(inboundValue).toLocaleString()}`} />
-        <StatField label="Private suite occupancy" value={PLACEHOLDER} />
+        <StatField label="Private suite occupancy" value={`${occupiedSuiteCount} / ${save.orbitalSuites.length} owned`} />
         <Pressable style={styles.debugButton} onPress={() => setMiningScreenOpen(true)}>
           <Text style={styles.debugButtonText}>Open Mining Operations</Text>
+        </Pressable>
+      </Section>
+
+      <Section title="Station News">
+        <Pressable style={styles.debugButton} onPress={() => setNewsScreenOpen(true)}>
+          <Text style={styles.debugButtonText}>Open Station News</Text>
         </Pressable>
       </Section>
 
@@ -259,6 +300,7 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
         visible={purchaseScreenOpen}
         db={db}
         treasury={save.station.treasury}
+        orbitalSuites={save.orbitalSuites}
         onClose={() => setPurchaseScreenOpen(false)}
       />
       <MiningOperationsScreen
@@ -267,6 +309,7 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
         save={save}
         onClose={() => setMiningScreenOpen(false)}
       />
+      <StationNewsScreen visible={newsScreenOpen} save={save} onClose={() => setNewsScreenOpen(false)} />
     </ScrollView>
   );
 }

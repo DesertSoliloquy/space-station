@@ -117,6 +117,7 @@ async function main() {
   const loopsBefore = save.ships.find((s) => s.id === lunaShipId)!.commerceLoopsCompleted;
   const lifetimeBefore = save.ships.find((s) => s.id === lunaShipId)!.lifetimeValueDelivered;
   const treasuryBeforeLoop = save.station.treasury;
+  const ledgerLengthBeforeLoop = save.budgetLedger.length;
   const seenStatuses = new Set<string>();
   for (let week = 0; week < 7; week++) {
     save = runWeeklyTick(save);
@@ -131,9 +132,24 @@ async function main() {
   assert(shipAfterLoop.estimatedCargoValue === null, 'estimatedCargoValue reset to null on arrival');
   assert(shipAfterLoop.commerceLoopsCompleted === loopsBefore + 1, 'commerceLoopsCompleted incremented by exactly 1');
   assert(shipAfterLoop.lifetimeValueDelivered > lifetimeBefore, 'lifetimeValueDelivered increased');
-  assert(save.station.treasury > treasuryBeforeLoop, 'treasury increased from the cargo sale (net of weekly opex)');
+  // Phase 6a's suites addendum means a moderate-difficulty game also owns
+  // a starting suite, whose maintenance/rental/vacancy swings are real but
+  // unrelated to this specific ship's loop — so check the ledger's actual
+  // net for the loop's ticks rather than assuming the cargo sale alone
+  // must always outweigh every other system's activity in the same window.
+  const loopEntries = save.budgetLedger.slice(ledgerLengthBeforeLoop);
+  const loopExpenseTotal = loopEntries.filter((e) => e.direction === 'expense').reduce((s, e) => s + e.amount, 0);
+  const loopIncomeTotal = loopEntries.filter((e) => e.direction === 'income').reduce((s, e) => s + e.amount, 0);
+  assert(
+    Math.abs(save.station.treasury - (treasuryBeforeLoop - loopExpenseTotal + loopIncomeTotal)) < 0.01,
+    "treasury change across the loop's 7 ticks matches the net of recorded ledger entries"
+  );
   const miningIncomeEntries = save.budgetLedger.filter((e) => e.category === 'mining-income');
   assert(miningIncomeEntries.length >= 1, 'a mining-income ledger entry was recorded');
+  assert(
+    miningIncomeEntries.some((e) => e.amount > 1_000_000),
+    'the mining-income entry reflects a real cargo sale value, not a placeholder'
+  );
   const arrivalLog = save.stationLog.find((e) => e.relatedEntityId === lunaShipId);
   assert(!!arrivalLog, 'a station log entry was recorded for the ship arrival');
 

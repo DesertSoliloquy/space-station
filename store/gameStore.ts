@@ -13,8 +13,9 @@ import { generateTestTask, approveTask as approveTaskEngine, rejectTask as rejec
 import { buyEquipment as buyEquipmentEngine, buyAiLogistics as buyAiLogisticsEngine } from '../engine/purchasing';
 import { offerRaise as offerRaiseEngine } from '../engine/payroll';
 import { dispatchShip as dispatchShipEngine, type MiningDestination } from '../engine/mining';
+import { buySuite as buySuiteEngine } from '../engine/suites';
 import type { AiLogisticsTier } from '../engine/equipmentCatalog';
-import type { SaveGame, RingType } from '../types';
+import type { SaveGame, RingType, SuiteNumber } from '../types';
 
 interface GameStore {
   save: SaveGame | null;
@@ -55,6 +56,9 @@ interface GameStore {
 
   /** Dispatches a docked mining ship to Luna or the Belt. Returns an error message on failure, null on success. */
   dispatchShip: (db: SqlDatabase, shipId: string, destination: MiningDestination) => Promise<string | null>;
+
+  /** Buys an orbital suite (capital purchase, one at a time). Returns an error message on failure, null on success. */
+  buySuite: (db: SqlDatabase, suiteNumber: SuiteNumber) => Promise<string | null>;
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
@@ -159,6 +163,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const { save } = get();
     if (!save) return 'No active game.';
     const result = dispatchShipEngine(save, shipId, destination);
+    if (result.error) return result.error;
+    await persistSaveGame(db, result.save);
+    set({ save: result.save });
+    return null;
+  },
+
+  buySuite: async (db, suiteNumber) => {
+    const { save } = get();
+    if (!save) return 'No active game.';
+    const result = buySuiteEngine(save, suiteNumber);
     if (result.error) return result.error;
     await persistSaveGame(db, result.save);
     set({ save: result.save });

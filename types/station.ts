@@ -26,6 +26,9 @@ export interface Station {
   orbitalAltitude: number;
   orbitalPeriod: number;
   orbitalDecayRate: number;
+  /** space-station-content-design.md 5.9 — the towel/Venus paired story
+   * fires at most once per game; this flag prevents a repeat. */
+  towelReviewStoryFired: boolean;
 }
 
 /** Central hub structure. One row per station. */

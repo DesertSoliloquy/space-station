@@ -26,6 +26,8 @@ import { advanceMorningMeetingQueue } from './morningMeeting';
 import { isPayday, computeBiweeklyPayroll } from './payroll';
 import { generateId } from './id';
 import { advanceMiningFleet, driftMineralMarket } from './mining';
+import { advanceSuiteOccupancy, computeWeeklySuiteMaintenance, computeWeeklySuiteRentalIncome } from './suites';
+import { generateStationNewsForTick, applyTowelStoryVacancy } from './stationNews';
 
 export function runWeeklyTick(save: SaveGame): SaveGame {
   const nextDate = addWeeks(save.station.currentDate, 1);
@@ -51,6 +53,21 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
   const mineralMarket = driftMineralMarket(save.mineralMarket, nextDate);
   const miningTick = advanceMiningFleet(save.ships, mineralMarket, save.station.difficulty, nextDate);
 
+  const suiteOccupancyTick = advanceSuiteOccupancy(save.orbitalSuites, nextDate);
+  const advancedSuites = suiteOccupancyTick.suites;
+  const suiteMaintenance = computeWeeklySuiteMaintenance(advancedSuites);
+  const suiteRentalIncome = computeWeeklySuiteRentalIncome(advancedSuites);
+
+  const news = generateStationNewsForTick(
+    { ...save, rings, orbitalSuites: advancedSuites },
+    nextDate
+  );
+  const orbitalSuites = applyTowelStoryVacancy(advancedSuites, news.vacatedSuiteId);
+  const pendingLogFollowups = [
+    ...save.pendingLogFollowups.filter((f) => !news.publishedFollowupIds.includes(f.id)),
+    ...news.newPendingFollowups,
+  ];
+
   const ledgerEntries: BudgetLedgerEntry[] = [
     {
       id: generateId(),
@@ -70,6 +87,26 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     },
     ...miningTick.ledgerEntries,
   ];
+  if (suiteMaintenance > 0) {
+    ledgerEntries.push({
+      id: generateId(),
+      date: nextDate,
+      category: 'suite-maintenance',
+      amount: suiteMaintenance,
+      direction: 'expense',
+      ringId: null,
+    });
+  }
+  if (suiteRentalIncome > 0) {
+    ledgerEntries.push({
+      id: generateId(),
+      date: nextDate,
+      category: 'suite-rental-income',
+      amount: suiteRentalIncome,
+      direction: 'income',
+      ringId: null,
+    });
+  }
   if (debtInterest > 0) {
     ledgerEntries.push({
       id: generateId(),
@@ -96,7 +133,14 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
   }
 
   const nextTreasury =
-    save.station.treasury - ringExpense - shipExpense - debtInterest - payroll + miningTick.treasuryDelta;
+    save.station.treasury -
+    ringExpense -
+    shipExpense -
+    debtInterest -
+    payroll -
+    suiteMaintenance +
+    suiteRentalIncome +
+    miningTick.treasuryDelta;
 
   return {
     ...save,
@@ -104,6 +148,7 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
       ...save.station,
       currentDate: nextDate,
       treasury: nextTreasury,
+      towelReviewStoryFired: save.station.towelReviewStoryFired || news.towelStoryFired,
     },
     gameClock: {
       ...save.gameClock,
@@ -114,8 +159,11 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     crewPools,
     ships: miningTick.ships,
     mineralMarket,
+    orbitalSuites,
     budgetLedger: [...save.budgetLedger, ...ledgerEntries],
-    stationLog: [...save.stationLog, ...miningTick.stationLogEntries],
+    stationLog: [...save.stationLog, ...miningTick.stationLogEntries, ...suiteOccupancyTick.logEntries, ...news.logEntries],
+    touristReviews: [...save.touristReviews, ...news.touristReviews],
+    pendingLogFollowups,
     morningMeetingTasks: advanceMorningMeetingQueue(save.morningMeetingTasks, nextDate),
   };
 }

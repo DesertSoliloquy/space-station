@@ -26,7 +26,8 @@ export const SCHEMA_STATEMENTS: string[] = [
     total_angular_momentum REAL NOT NULL,
     orbital_altitude REAL NOT NULL,
     orbital_period REAL NOT NULL,
-    orbital_decay_rate REAL NOT NULL
+    orbital_decay_rate REAL NOT NULL,
+    towel_review_story_fired INTEGER NOT NULL DEFAULT 0
   )`,
 
   `CREATE TABLE IF NOT EXISTS spindle (
@@ -201,11 +202,21 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS station_log (
     id TEXT PRIMARY KEY,
     date TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'mining',
     headline TEXT NOT NULL,
     body TEXT NOT NULL,
     related_entity_id TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS idx_station_log_date ON station_log(date)`,
+
+  `CREATE TABLE IF NOT EXISTS pending_log_followups (
+    id TEXT PRIMARY KEY,
+    publish_date TEXT NOT NULL,
+    category TEXT NOT NULL,
+    headline TEXT NOT NULL,
+    body TEXT NOT NULL,
+    related_entity_id TEXT
+  )`,
 
   `CREATE TABLE IF NOT EXISTS tourist_reviews (
     id TEXT PRIMARY KEY,
@@ -213,7 +224,8 @@ export const SCHEMA_STATEMENTS: string[] = [
     sentiment TEXT NOT NULL,
     author_type TEXT NOT NULL,
     text TEXT NOT NULL,
-    ring_referenced TEXT
+    ring_referenced TEXT,
+    dots INTEGER NOT NULL DEFAULT 0
   )`,
   `CREATE INDEX IF NOT EXISTS idx_tourist_reviews_date ON tourist_reviews(date)`,
 
@@ -223,6 +235,16 @@ export const SCHEMA_STATEMENTS: string[] = [
     game_start_date TEXT NOT NULL,
     game_current_date TEXT NOT NULL,
     game_end_date TEXT NOT NULL
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS orbital_suites (
+    id TEXT PRIMARY KEY,
+    suite_number INTEGER NOT NULL,
+    purchased_date TEXT NOT NULL,
+    condition REAL NOT NULL,
+    occupied INTEGER NOT NULL,
+    weeks_remaining INTEGER,
+    weeks_until_re_rental_roll INTEGER
   )`,
 
   `CREATE TABLE IF NOT EXISTS morning_meeting_tasks (

@@ -23,6 +23,8 @@ import { buildEmptyCrewPool } from './crewPool';
 import { buildRingLeader, buildStationWideLeaders, seedRingCrewPool } from './orgChart';
 import { LOOP_DURATIONS, rollCargoValue } from './mining';
 import { generateShipCallsign } from './shipNames';
+import { ALL_SUITE_NUMBERS, STARTING_OCCUPIED_SUITE_COUNT, rollGuestStayWeeks } from './suites';
+import type { OrbitalSuite } from '../types';
 
 const ALL_FACTION_NAMES: FactionName[] = [
   'soviet',
@@ -190,6 +192,22 @@ function buildStartingMiningFleet(difficulty: Difficulty, gameStartDate: string)
   return ships;
 }
 
+// space-station-phase6a-addendum-suites.md: starting suites are
+// pre-owned AND occupied (a player never starts owning an unoccupied
+// suite for free) — the first N suite numbers in order, per difficulty.
+function buildStartingOrbitalSuites(difficulty: Difficulty, gameStartDate: string): OrbitalSuite[] {
+  const count = STARTING_OCCUPIED_SUITE_COUNT[difficulty];
+  return ALL_SUITE_NUMBERS.slice(0, count).map((suiteNumber) => ({
+    id: generateId(),
+    suiteNumber,
+    purchasedDate: gameStartDate,
+    condition: 1,
+    occupied: true,
+    weeksRemaining: rollGuestStayWeeks(),
+    weeksUntilReRentalRoll: null,
+  }));
+}
+
 function buildStartingMineralMarket(): MineralMarket[] {
   return ALL_MINERAL_TYPES.map((mineralType) => ({
     mineralType,
@@ -225,6 +243,7 @@ export function createNewGame(options: NewGameOptions): SaveGame {
       orbitalAltitude: STARTING_ALTITUDE_KM,
       orbitalPeriod: 92.5, // minutes, roughly matching 400km LEO
       orbitalDecayRate: 0.001,
+      towelReviewStoryFired: false,
     },
     spindle: {
       id: generateId(),
@@ -254,6 +273,8 @@ export function createNewGame(options: NewGameOptions): SaveGame {
     stationLog: [],
     touristReviews: [],
     morningMeetingTasks: [],
+    orbitalSuites: buildStartingOrbitalSuites(difficulty, gameStartDate),
+    pendingLogFollowups: [],
     gameClock: {
       id: generateId(),
       realMinutesPerGameWeek: 20,

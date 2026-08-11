@@ -196,6 +196,7 @@ export function advanceMiningFleet(
         stationLogEntries.push({
           id: generateId(),
           date: nextDate,
+          category: 'mining',
           headline: `${displayName} returns from ${destinationLabel}`,
           body: `${displayName} has returned from ${destinationLabel} with a cargo valued at $${Math.round(saleValue).toLocaleString()}.`,
           relatedEntityId: ship.id,

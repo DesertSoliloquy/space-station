@@ -30,6 +30,8 @@ export async function loadSaveGame(db: SqlDatabase): Promise<SaveGame | null> {
     stationLog,
     touristReviews,
     morningMeetingTasks,
+    orbitalSuites,
+    pendingLogFollowups,
   ] = await Promise.all([
     repo.getAllRings(db),
     repo.getAllCrewLeaders(db),
@@ -47,6 +49,8 @@ export async function loadSaveGame(db: SqlDatabase): Promise<SaveGame | null> {
     repo.getAllStationLogEntries(db),
     repo.getAllTouristReviews(db),
     repo.getAllMorningMeetingTasks(db),
+    repo.getAllOrbitalSuites(db),
+    repo.getAllPendingLogFollowups(db),
   ]);
 
   return {
@@ -69,6 +73,8 @@ export async function loadSaveGame(db: SqlDatabase): Promise<SaveGame | null> {
     touristReviews,
     gameClock,
     morningMeetingTasks,
+    orbitalSuites,
+    pendingLogFollowups,
   };
 }
 
@@ -90,6 +96,7 @@ export async function persistSaveGame(db: SqlDatabase, save: SaveGame): Promise<
   for (const event of save.events) await repo.saveEvent(db, event);
   for (const milestone of save.milestones) await repo.saveMilestone(db, milestone);
   for (const task of save.morningMeetingTasks) await repo.saveMorningMeetingTask(db, task);
+  for (const suite of save.orbitalSuites) await repo.saveOrbitalSuite(db, suite);
 
   // Log-style tables are append-only from the store's perspective; only rows
   // not yet in the DB get inserted, keyed by id.
@@ -104,4 +111,13 @@ export async function persistSaveGame(db: SqlDatabase, save: SaveGame): Promise<
 
   const existingReviewIds = new Set((await repo.getAllTouristReviews(db)).map((e) => e.id));
   for (const e of save.touristReviews) if (!existingReviewIds.has(e.id)) await repo.insertTouristReview(db, e);
+
+  // Pending followups are a scheduling queue, not a log: new ones get
+  // inserted, and any no longer present in-memory (because the tick engine
+  // published and removed them) get deleted rather than left orphaned.
+  const existingFollowups = await repo.getAllPendingLogFollowups(db);
+  const currentFollowupIds = new Set(save.pendingLogFollowups.map((f) => f.id));
+  const existingFollowupIds = new Set(existingFollowups.map((f) => f.id));
+  for (const f of save.pendingLogFollowups) if (!existingFollowupIds.has(f.id)) await repo.insertPendingLogFollowup(db, f);
+  for (const f of existingFollowups) if (!currentFollowupIds.has(f.id)) await repo.deletePendingLogFollowup(db, f.id);
 }

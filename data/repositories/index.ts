@@ -17,3 +17,4 @@ export * from './stationLogRepo';
 export * from './touristReviewRepo';
 export * from './gameClockRepo';
 export * from './morningMeetingTaskRepo';
+export * from './orbitalSuiteRepo';

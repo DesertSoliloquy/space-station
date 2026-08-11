@@ -20,6 +20,7 @@ interface StationRow {
   orbital_altitude: number;
   orbital_period: number;
   orbital_decay_rate: number;
+  towel_review_story_fired: number;
 }
 
 function fromRow(row: StationRow): Station {
@@ -42,6 +43,7 @@ function fromRow(row: StationRow): Station {
     orbitalAltitude: row.orbital_altitude,
     orbitalPeriod: row.orbital_period,
     orbitalDecayRate: row.orbital_decay_rate,
+    towelReviewStoryFired: row.towel_review_story_fired === 1,
   };
 }
 
@@ -56,8 +58,8 @@ export async function saveStation(db: SqlDatabase, station: Station): Promise<vo
       id, name, station_director_name, founded_date, current_date, faction_affiliation, difficulty,
       treasury, debt_interest_rate, inflation_index, wage_multiplier, reputation_global,
       hub_flying_lessons_unlocked, mass_balance, total_angular_momentum,
-      orbital_altitude, orbital_period, orbital_decay_rate
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      orbital_altitude, orbital_period, orbital_decay_rate, towel_review_story_fired
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       name = excluded.name,
       station_director_name = excluded.station_director_name,
@@ -75,7 +77,8 @@ export async function saveStation(db: SqlDatabase, station: Station): Promise<vo
       total_angular_momentum = excluded.total_angular_momentum,
       orbital_altitude = excluded.orbital_altitude,
       orbital_period = excluded.orbital_period,
-      orbital_decay_rate = excluded.orbital_decay_rate`,
+      orbital_decay_rate = excluded.orbital_decay_rate,
+      towel_review_story_fired = excluded.towel_review_story_fired`,
     [
       station.id,
       station.name,
@@ -95,6 +98,7 @@ export async function saveStation(db: SqlDatabase, station: Station): Promise<vo
       station.orbitalAltitude,
       station.orbitalPeriod,
       station.orbitalDecayRate,
+      station.towelReviewStoryFired ? 1 : 0,
     ]
   );
 }

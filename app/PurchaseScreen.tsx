@@ -2,15 +2,27 @@ import { useState } from 'react';
 import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { EQUIPMENT_CATALOG, AI_LOGISTICS_TIERS, type EquipmentCatalogEntry, type PurchaseCategory } from '../engine/equipmentCatalog';
 import { EQUIPMENT_IMAGES, AI_LOGISTICS_IMAGE } from './equipmentArt';
+import { SUITE_IMAGES } from './suiteArt';
+import { ALL_SUITE_NUMBERS, SUITE_PURCHASE_COST, SUITE_WEEKLY_MAINTENANCE, SUITE_WEEKLY_RENTAL_RATE } from '../engine/suites';
 import { useGameStore } from '../store/gameStore';
 import type { SqlDatabase } from '../data/sqlite/types';
+import type { OrbitalSuite, SuiteNumber } from '../types';
 
 interface PurchaseScreenProps {
   visible: boolean;
   db: SqlDatabase;
   treasury: number;
+  orbitalSuites: OrbitalSuite[];
   onClose: () => void;
 }
+
+// space-station-economics.md section 19 — interior character per suite.
+const SUITE_DESCRIPTIONS: Record<SuiteNumber, string> = {
+  1: 'Private pool, amber lounge, dramatic views',
+  2: 'Central hub feature, neon entertainment system',
+  3: 'Rich but slightly more utilitarian luxury',
+  4: 'Chandelier dining, casino, top-tier finishes',
+};
 
 const CATEGORY_LABELS: Record<PurchaseCategory, string> = {
   medical: 'Medical',
@@ -39,9 +51,10 @@ const CATEGORY_ORDER: PurchaseCategory[] = [
 // food-water, it-server-set per the naming convention doc) show every
 // variant for the player to pick from; everything else shows one
 // (randomly chosen) variant, per the manifest's existing rule.
-export default function PurchaseScreen({ visible, db, treasury, onClose }: PurchaseScreenProps) {
+export default function PurchaseScreen({ visible, db, treasury, orbitalSuites, onClose }: PurchaseScreenProps) {
   const buyEquipment = useGameStore((s) => s.buyEquipment);
   const buyAiLogistics = useGameStore((s) => s.buyAiLogistics);
+  const buySuite = useGameStore((s) => s.buySuite);
 
   const handleBuy = async (slug: string, variantIndex: number, quantity: number) => {
     const error = await buyEquipment(db, slug, variantIndex, quantity);
@@ -53,6 +66,11 @@ export default function PurchaseScreen({ visible, db, treasury, onClose }: Purch
     if (error) Alert.alert('Cannot buy', error);
   };
 
+  const handleBuySuite = async (suiteNumber: SuiteNumber) => {
+    const error = await buySuite(db, suiteNumber);
+    if (error) Alert.alert('Cannot buy', error);
+  };
+
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={styles.screen}>
@@ -61,6 +79,18 @@ export default function PurchaseScreen({ visible, db, treasury, onClose }: Purch
           <Text style={styles.treasury}>${treasury.toLocaleString()}</Text>
         </View>
         <ScrollView contentContainerStyle={styles.content}>
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Orbital Suites</Text>
+            {ALL_SUITE_NUMBERS.map((suiteNumber) => (
+              <SuiteCard
+                key={suiteNumber}
+                suiteNumber={suiteNumber}
+                owned={orbitalSuites.find((s) => s.suiteNumber === suiteNumber) ?? null}
+                treasury={treasury}
+                onBuy={handleBuySuite}
+              />
+            ))}
+          </View>
           {CATEGORY_ORDER.map((category) => {
             const items = EQUIPMENT_CATALOG.filter((e) => e.category === category);
             if (items.length === 0 && category !== 'it-services') return null;
@@ -174,6 +204,48 @@ function AiLogisticsCard({
   );
 }
 
+// space-station-phase6a-addendum-suites.md / economics.md section 20 —
+// larger card, single Confirm button (no quantity stepper), status label
+// reflects not-owned / owned-vacant / owned-occupied.
+function SuiteCard({
+  suiteNumber,
+  owned,
+  treasury,
+  onBuy,
+}: {
+  suiteNumber: SuiteNumber;
+  owned: OrbitalSuite | null;
+  treasury: number;
+  onBuy: (suiteNumber: SuiteNumber) => void;
+}) {
+  const affordable = treasury >= SUITE_PURCHASE_COST;
+  const status = !owned ? 'Not owned' : owned.occupied ? 'Occupied' : 'Vacant';
+
+  return (
+    <View style={styles.suiteCard}>
+      <Text style={styles.cardLabel}>Orbital Suite {suiteNumber}</Text>
+      <Image source={SUITE_IMAGES[suiteNumber]} style={styles.thumbLarge} resizeMode="cover" />
+      <Text style={styles.suiteDescription}>{SUITE_DESCRIPTIONS[suiteNumber]}</Text>
+      <Text style={styles.cardPrice}>
+        ${SUITE_WEEKLY_RENTAL_RATE[suiteNumber].toLocaleString()}/week rental — $
+        {SUITE_WEEKLY_MAINTENANCE.toLocaleString()}/week maintenance
+      </Text>
+      <View style={styles.buyRow}>
+        <Text style={styles.suiteStatus}>{status}</Text>
+        {!owned && (
+          <Pressable
+            disabled={!affordable}
+            style={[styles.buyButton, !affordable && styles.buyButtonDisabled]}
+            onPress={() => onBuy(suiteNumber)}
+          >
+            <Text style={styles.buyButtonText}>Buy (${SUITE_PURCHASE_COST.toLocaleString()})</Text>
+          </Pressable>
+        )}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
@@ -218,6 +290,23 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: 12,
     marginBottom: 12,
+  },
+  suiteCard: {
+    borderColor: '#4ea8de',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+  },
+  suiteDescription: {
+    color: '#cfe8ff',
+    fontSize: 13,
+    marginBottom: 6,
+  },
+  suiteStatus: {
+    color: '#9fd48a',
+    fontSize: 13,
+    fontWeight: '600',
   },
   cardLabel: {
     color: '#e8f4ff',
