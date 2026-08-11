@@ -12,6 +12,7 @@ import { startRingConstruction as startRingConstructionEngine } from '../engine/
 import { generateTestTask, approveTask as approveTaskEngine, rejectTask as rejectTaskEngine } from '../engine/morningMeeting';
 import { buyEquipment as buyEquipmentEngine, buyAiLogistics as buyAiLogisticsEngine } from '../engine/purchasing';
 import { offerRaise as offerRaiseEngine } from '../engine/payroll';
+import { dispatchShip as dispatchShipEngine, type MiningDestination } from '../engine/mining';
 import type { AiLogisticsTier } from '../engine/equipmentCatalog';
 import type { SaveGame, RingType } from '../types';
 
@@ -51,6 +52,9 @@ interface GameStore {
 
   /** Offers a raise beyond inflation. Returns an error message on failure, null on success. */
   offerRaise: (db: SqlDatabase, raisePercent: number) => Promise<string | null>;
+
+  /** Dispatches a docked mining ship to Luna or the Belt. Returns an error message on failure, null on success. */
+  dispatchShip: (db: SqlDatabase, shipId: string, destination: MiningDestination) => Promise<string | null>;
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
@@ -145,6 +149,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const { save } = get();
     if (!save) return 'No active game.';
     const result = offerRaiseEngine(save, raisePercent);
+    if (result.error) return result.error;
+    await persistSaveGame(db, result.save);
+    set({ save: result.save });
+    return null;
+  },
+
+  dispatchShip: async (db, shipId, destination) => {
+    const { save } = get();
+    if (!save) return 'No active game.';
+    const result = dispatchShipEngine(save, shipId, destination);
     if (result.error) return result.error;
     await persistSaveGame(db, result.save);
     set({ save: result.save });

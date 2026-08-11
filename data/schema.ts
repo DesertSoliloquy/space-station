@@ -108,7 +108,15 @@ export const SCHEMA_STATEMENTS: string[] = [
     weeks_until_arrival INTEGER,
     assigned_crew_leader_id TEXT,
     condition REAL NOT NULL,
-    cargo_json TEXT NOT NULL
+    cargo_json TEXT NOT NULL,
+    id_integer INTEGER NOT NULL,
+    callsign TEXT NOT NULL,
+    commerce_loops_completed INTEGER NOT NULL,
+    lifetime_value_delivered REAL NOT NULL,
+    first_launch_date TEXT,
+    estimated_cargo_value REAL,
+    actual_cargo_value REAL,
+    fuel_consumed_total INTEGER NOT NULL
   )`,
 
   `CREATE TABLE IF NOT EXISTS factions (
@@ -166,7 +174,8 @@ export const SCHEMA_STATEMENTS: string[] = [
     purchase_cost REAL NOT NULL,
     current_sell_value REAL NOT NULL,
     is_listed INTEGER NOT NULL,
-    notes TEXT NOT NULL
+    notes TEXT NOT NULL,
+    quantity INTEGER NOT NULL DEFAULT 1
   )`,
 
   `CREATE TABLE IF NOT EXISTS events (

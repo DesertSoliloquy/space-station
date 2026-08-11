@@ -13,6 +13,7 @@ import StationRender from './StationRender';
 import RingTypePicker from './RingTypePicker';
 import RingDetailModal from './RingDetailModal';
 import PurchaseScreen from './PurchaseScreen';
+import MiningOperationsScreen from './MiningOperationsScreen';
 
 interface StatusScreenProps {
   save: SaveGame;
@@ -39,6 +40,7 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
   const [pickerSlot, setPickerSlot] = useState<number | null>(null);
   const [detailRing, setDetailRing] = useState<Ring | null>(null);
   const [purchaseScreenOpen, setPurchaseScreenOpen] = useState(false);
+  const [miningScreenOpen, setMiningScreenOpen] = useState(false);
 
   const crewLeaderCount = save.crewLeaders.length;
   const crewPoolCount = save.crewPools.reduce((sum, pool) => sum + pool.count, 0);
@@ -52,6 +54,14 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
 
   const stationWorth =
     save.station.treasury + save.stationInventory.reduce((sum, item) => sum + item.currentSellValue, 0);
+
+  const miningShips = save.ships.filter((s) => s.type === 'mining');
+  const dockedShips = miningShips.filter((s) => s.status === 'docked');
+  const outboundShips = miningShips.filter((s) =>
+    ['outbound-luna', 'outbound-belt', 'mining-luna', 'mining-belt'].includes(s.status)
+  );
+  const inboundShips = miningShips.filter((s) => ['inbound-luna', 'inbound-belt'].includes(s.status));
+  const inboundValue = inboundShips.reduce((sum, s) => sum + (s.estimatedCargoValue ?? 0), 0);
   const nextPayroll = computeBiweeklyPayroll(
     getTotalCrewCount(save),
     save.station.wageMultiplier,
@@ -214,11 +224,14 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
       </Section>
 
       <Section title="Fleet & suites">
-        <StatField label="Ships docked" value={PLACEHOLDER} />
-        <StatField label="Ships outbound to mining" value={PLACEHOLDER} />
-        <StatField label="Ships inbound from mining" value={PLACEHOLDER} />
-        <StatField label="Inbound mineral value" value={PLACEHOLDER} />
+        <StatField label="Ships docked" value={String(dockedShips.length)} />
+        <StatField label="Ships outbound to mining" value={String(outboundShips.length)} />
+        <StatField label="Ships inbound from mining" value={String(inboundShips.length)} />
+        <StatField label="Inbound mineral value" value={`$${Math.round(inboundValue).toLocaleString()}`} />
         <StatField label="Private suite occupancy" value={PLACEHOLDER} />
+        <Pressable style={styles.debugButton} onPress={() => setMiningScreenOpen(true)}>
+          <Text style={styles.debugButtonText}>Open Mining Operations</Text>
+        </Pressable>
       </Section>
 
       <Section title="Other">
@@ -247,6 +260,12 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
         db={db}
         treasury={save.station.treasury}
         onClose={() => setPurchaseScreenOpen(false)}
+      />
+      <MiningOperationsScreen
+        visible={miningScreenOpen}
+        db={db}
+        save={save}
+        onClose={() => setMiningScreenOpen(false)}
       />
     </ScrollView>
   );

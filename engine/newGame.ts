@@ -9,6 +9,10 @@ import type {
   FactionName,
   StationInventoryItem,
   Difficulty,
+  Ship,
+  ShipStatus,
+  MineralMarket,
+  MineralType,
 } from '../types';
 import { MANDATORY_RING_SLOTS } from '../types';
 import { generateId } from './id';
@@ -17,6 +21,8 @@ import { addYears } from './gameDate';
 import { STARTING_TREASURY_BY_DIFFICULTY, DEBT_INTEREST_RATE_BY_DIFFICULTY } from './economy';
 import { buildEmptyCrewPool } from './crewPool';
 import { buildRingLeader, buildStationWideLeaders, seedRingCrewPool } from './orgChart';
+import { LOOP_DURATIONS, rollCargoValue } from './mining';
+import { generateShipCallsign } from './shipNames';
 
 const ALL_FACTION_NAMES: FactionName[] = [
   'soviet',
@@ -115,6 +121,80 @@ function buildComicInventoryItems(acquiredDate: string): StationInventoryItem[] 
     currentSellValue: 500 * 0.85, // conditionFactor at "lightly used" upper bound
     isListed: false,
     notes: '',
+    quantity: 1,
+  }));
+}
+
+// space-station-mining-operations.md section 6 — starting fleet by difficulty.
+const STARTING_FLEET_COUNTS: Record<
+  Difficulty,
+  { docked: number; outboundLuna: number; outboundBelt: number; inboundLuna: number; inboundBelt: number }
+> = {
+  easy: { docked: 6, outboundLuna: 3, outboundBelt: 2, inboundLuna: 3, inboundBelt: 2 },
+  moderate: { docked: 4, outboundLuna: 2, outboundBelt: 1, inboundLuna: 2, inboundBelt: 1 },
+  hard: { docked: 2, outboundLuna: 1, outboundBelt: 0, inboundLuna: 1, inboundBelt: 0 },
+};
+
+const ALL_MINERAL_TYPES: MineralType[] = [
+  'gold',
+  'silver',
+  'copper',
+  'nickel',
+  'zinc',
+  'aluminum',
+  'iron',
+  'rare-earths',
+];
+
+function buildStartingMiningFleet(difficulty: Difficulty, gameStartDate: string): Ship[] {
+  const counts = STARTING_FLEET_COUNTS[difficulty];
+  const ships: Ship[] = [];
+  let nextIdInteger = 1;
+
+  const addShip = (status: ShipStatus, weeksUntilArrival: number | null, cargoValue: number | null) => {
+    ships.push({
+      id: generateId(),
+      type: 'mining',
+      status,
+      location: status === 'docked' ? 'docking-bay' : 'mining-route',
+      weeksUntilArrival,
+      assignedCrewLeaderId: null,
+      condition: 1,
+      cargo: {},
+      idInteger: nextIdInteger++,
+      callsign: generateShipCallsign(),
+      commerceLoopsCompleted: 0,
+      lifetimeValueDelivered: 0,
+      firstLaunchDate: status === 'docked' ? null : gameStartDate,
+      estimatedCargoValue: cargoValue,
+      actualCargoValue: cargoValue,
+      fuelConsumedTotal: status === 'docked' ? 0 : 2,
+    });
+  };
+
+  for (let i = 0; i < counts.docked; i++) addShip('docked', null, null);
+  for (let i = 0; i < counts.outboundLuna; i++) addShip('outbound-luna', LOOP_DURATIONS.luna.outbound, null);
+  for (let i = 0; i < counts.outboundBelt; i++) addShip('outbound-belt', LOOP_DURATIONS.belt.outbound, null);
+
+  // space-station-mining-operations.md section 6: "Inbound transports on
+  // Easy and Moderate start at random points along their return journey."
+  for (let i = 0; i < counts.inboundLuna; i++) {
+    const weeksUntilArrival = 1 + Math.floor(Math.random() * LOOP_DURATIONS.luna.inbound);
+    addShip('inbound-luna', weeksUntilArrival, rollCargoValue('luna', difficulty));
+  }
+  for (let i = 0; i < counts.inboundBelt; i++) {
+    const weeksUntilArrival = 1 + Math.floor(Math.random() * LOOP_DURATIONS.belt.inbound);
+    addShip('inbound-belt', weeksUntilArrival, rollCargoValue('belt', difficulty));
+  }
+
+  return ships;
+}
+
+function buildStartingMineralMarket(): MineralMarket[] {
+  return ALL_MINERAL_TYPES.map((mineralType) => ({
+    mineralType,
+    currentPrice: 1,
+    priceHistory: [],
   }));
 }
 
@@ -162,10 +242,10 @@ export function createNewGame(options: NewGameOptions): SaveGame {
     crewLeaders: [...rings.map(buildRingLeader), ...buildStationWideLeaders()],
     crewPools: rings.map((r) => seedRingCrewPool(buildEmptyCrewPool(r.id), r.type)),
     crewSourceEvents: [],
-    ships: [],
+    ships: buildStartingMiningFleet(difficulty, gameStartDate),
     factions: ALL_FACTION_NAMES.map((name) => buildFaction(name, factionAffiliation)),
     budgetLedger: [],
-    mineralMarket: [],
+    mineralMarket: buildStartingMineralMarket(),
     supplyContracts: [],
     miningIncidents: [],
     stationInventory: buildComicInventoryItems(gameStartDate),

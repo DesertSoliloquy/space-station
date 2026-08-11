@@ -35,6 +35,7 @@ export function buyEquipment(save: SaveGame, slug: string, variantIndex: number,
     currentSellValue: totalCost * 0.85,
     isListed: false,
     notes: quantity > 1 ? `Quantity: ${quantity}` : '',
+    quantity,
   };
 
   const ledgerEntry: BudgetLedgerEntry = {
@@ -75,6 +76,7 @@ export function buyAiLogistics(save: SaveGame, weeks: AiLogisticsTier['weeks']):
     currentSellValue: 0, // a service subscription, not a resellable asset
     isListed: false,
     notes: `${weeks} week(s) of AI logistics coverage`,
+    quantity: 1,
   };
 
   const ledgerEntry: BudgetLedgerEntry = {

@@ -102,6 +102,7 @@ async function main() {
   console.log('\n--- Biweekly payroll ---');
   let ticksRun = 0;
   const treasuryBeforePayroll = save.station.treasury;
+  const ledgerLengthBeforePayroll = save.budgetLedger.length;
   while (!isPayday(save.station.foundedDate, save.station.currentDate) || ticksRun === 0) {
     save = runWeeklyTick(save);
     ticksRun++;
@@ -111,7 +112,16 @@ async function main() {
   assert(!!payrollEntry, 'a crew-payroll ledger entry was recorded on payday');
   const expectedPayroll = computeBiweeklyPayroll(getTotalCrewCount(save), 1, 1);
   assert(Math.abs(payrollEntry!.amount - expectedPayroll) < 0.01, 'payroll amount matches totalCrew × base rate × 2 weeks');
-  assert(save.station.treasury < treasuryBeforePayroll, 'treasury decreased across the payday ticks');
+  // Phase 6b seeds a starting mining fleet, so these 2 ticks can also carry
+  // ship opex and (occasionally) mining income — check the ledger's net
+  // delta rather than assuming treasury always decreases.
+  const payrollTickEntries = save.budgetLedger.slice(ledgerLengthBeforePayroll);
+  const payrollExpenseTotal = payrollTickEntries.filter((e) => e.direction === 'expense').reduce((s, e) => s + e.amount, 0);
+  const payrollIncomeTotal = payrollTickEntries.filter((e) => e.direction === 'income').reduce((s, e) => s + e.amount, 0);
+  assert(
+    Math.abs(save.station.treasury - (treasuryBeforePayroll - payrollExpenseTotal + payrollIncomeTotal)) < 0.01,
+    'treasury change across the payday ticks matches the net of recorded ledger entries'
+  );
 
   console.log('\n--- Labor renegotiation ---');
   const raiseResult = offerRaise(save, 10);

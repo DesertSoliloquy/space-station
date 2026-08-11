@@ -18,13 +18,14 @@
 //   6. On payday (every 2nd week), accrue biweekly crew payroll — Phase 6a.
 import type { SaveGame, BudgetLedgerEntry, CrewLeader, CrewPool } from '../types';
 import { addWeeks } from './gameDate';
-import { computeWeeklyRingOperatingExpense, computeWeeklyDebtInterest } from './economy';
+import { computeWeeklyRingOperatingExpense, computeWeeklyDebtInterest, computeWeeklyShipOperatingExpense } from './economy';
 import { advanceCrewLeaderTenure } from './crew';
 import { advanceRingConstruction } from './ringConstruction';
 import { buildRingLeader, seedRingCrewPool } from './orgChart';
 import { advanceMorningMeetingQueue } from './morningMeeting';
 import { isPayday, computeBiweeklyPayroll } from './payroll';
 import { generateId } from './id';
+import { advanceMiningFleet, driftMineralMarket } from './mining';
 
 export function runWeeklyTick(save: SaveGame): SaveGame {
   const nextDate = addWeeks(save.station.currentDate, 1);
@@ -45,6 +46,10 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
 
   const ringExpense = computeWeeklyRingOperatingExpense(rings);
   const debtInterest = computeWeeklyDebtInterest(save.station.treasury, save.station.debtInterestRate);
+  const shipExpense = computeWeeklyShipOperatingExpense(save.ships);
+
+  const mineralMarket = driftMineralMarket(save.mineralMarket, nextDate);
+  const miningTick = advanceMiningFleet(save.ships, mineralMarket, save.station.difficulty, nextDate);
 
   const ledgerEntries: BudgetLedgerEntry[] = [
     {
@@ -55,6 +60,15 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
       direction: 'expense',
       ringId: null,
     },
+    {
+      id: generateId(),
+      date: nextDate,
+      category: 'ship-operations',
+      amount: shipExpense,
+      direction: 'expense',
+      ringId: null,
+    },
+    ...miningTick.ledgerEntries,
   ];
   if (debtInterest > 0) {
     ledgerEntries.push({
@@ -81,7 +95,8 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     });
   }
 
-  const nextTreasury = save.station.treasury - ringExpense - debtInterest - payroll;
+  const nextTreasury =
+    save.station.treasury - ringExpense - shipExpense - debtInterest - payroll + miningTick.treasuryDelta;
 
   return {
     ...save,
@@ -97,7 +112,10 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     rings,
     crewLeaders,
     crewPools,
+    ships: miningTick.ships,
+    mineralMarket,
     budgetLedger: [...save.budgetLedger, ...ledgerEntries],
+    stationLog: [...save.stationLog, ...miningTick.stationLogEntries],
     morningMeetingTasks: advanceMorningMeetingQueue(save.morningMeetingTasks, nextDate),
   };
 }

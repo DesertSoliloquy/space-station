@@ -2,7 +2,7 @@
 // purchases, tourism, mining, and events are later phases — this is just
 // "the baseline hum of the station running": what active rings cost to run,
 // plus debt interest while the treasury is negative.
-import type { Ring, RingType, Difficulty } from '../types';
+import type { Ring, RingType, Ship, ShipType, Difficulty } from '../types';
 
 // space-station-economics.md section 1 — weekly operating cost per ring type.
 export const RING_WEEKLY_OPERATING_COST: Record<RingType, number> = {
@@ -53,4 +53,41 @@ export function computeWeeklyRingOperatingExpense(rings: Ring[]): number {
 export function computeWeeklyDebtInterest(treasury: number, annualDebtInterestRate: number): number {
   if (treasury >= 0) return 0;
   return Math.abs(treasury) * (annualDebtInterestRate / 52);
+}
+
+// space-station-economics.md section 4 — weekly operating cost per craft,
+// active vs docked rate.
+export const SHIP_WEEKLY_OPEX_ACTIVE: Record<ShipType, number> = {
+  'local-transport': 180_000,
+  'earth-transport': 2_800_000,
+  'luna-transport': 620_000,
+  rescue: 95_000,
+  'outer-planet-transport': 4_200_000,
+  'supply-shuttle': 380_000,
+  'construction-repair': 210_000,
+  mining: 480_000,
+};
+
+export const SHIP_WEEKLY_OPEX_DOCKED: Record<ShipType, number> = {
+  'local-transport': 12_000,
+  'earth-transport': 85_000,
+  'luna-transport': 28_000,
+  rescue: 18_000,
+  'outer-planet-transport': 140_000,
+  'supply-shuttle': 22_000,
+  'construction-repair': 15_000,
+  mining: 32_000,
+};
+
+const IDLE_SHIP_STATUSES = new Set(['under-repair', 'lost', 'worn', 'sold']);
+
+/** Sum of weekly operating costs across the fleet — active rate for ships
+ * mid-mission (any status besides docked/idle), docked rate for docked
+ * ships, nothing for retired/inoperable ones. */
+export function computeWeeklyShipOperatingExpense(ships: Ship[]): number {
+  return ships.reduce((total, ship) => {
+    if (IDLE_SHIP_STATUSES.has(ship.status)) return total;
+    const rate = ship.status === 'docked' ? SHIP_WEEKLY_OPEX_DOCKED[ship.type] : SHIP_WEEKLY_OPEX_ACTIVE[ship.type];
+    return total + rate;
+  }, 0);
 }

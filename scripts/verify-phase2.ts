@@ -45,15 +45,27 @@ async function main() {
   assert(save.station.currentDate === '2101-01-08', 'game date advanced by exactly one week');
   assert(save.gameClock.gameCurrentDate === '2101-01-08', 'game clock advanced in lockstep with station date');
 
-  const expectedTreasury = before.station.treasury - EXPECTED_WEEKLY_RING_EXPENSE;
-  assert(save.station.treasury === expectedTreasury, `treasury decreased by exactly the active rings' weekly operating cost ($${EXPECTED_WEEKLY_RING_EXPENSE.toLocaleString()})`);
+  // Phase 6b seeds a starting mining fleet, so a tick's treasury delta is no
+  // longer just the ring expense — ship opex (and, occasionally, mining
+  // income from an already-inbound ship) are part of the baseline now too.
+  // Check the general invariant (treasury delta matches the ledger's net)
+  // rather than a hardcoded ring-only number.
+  const tickEntries = save.budgetLedger;
+  const expenseTotal = tickEntries.filter((e) => e.direction === 'expense').reduce((s, e) => s + e.amount, 0);
+  const incomeTotal = tickEntries.filter((e) => e.direction === 'income').reduce((s, e) => s + e.amount, 0);
+  assert(
+    Math.abs(save.station.treasury - (before.station.treasury - expenseTotal + incomeTotal)) < 0.01,
+    'treasury change after one tick matches the net of that tick\'s recorded ledger entries'
+  );
   assert(
     save.crewLeaders.every((l) => l.tenureWeeks === 1),
     'every active crew leader tenure incremented by one week'
   );
-  assert(save.budgetLedger.length === 1, 'exactly one budget ledger entry was recorded (no debt yet, so no interest entry)');
-  assert(save.budgetLedger[0].category === 'ring-operations', 'ledger entry is categorized as ring-operations');
-  assert(save.budgetLedger[0].amount === EXPECTED_WEEKLY_RING_EXPENSE, 'ledger entry amount matches the expense applied');
+  const ringEntry = tickEntries.find((e) => e.category === 'ring-operations');
+  assert(!!ringEntry, 'a ring-operations ledger entry was recorded');
+  assert(ringEntry!.amount === EXPECTED_WEEKLY_RING_EXPENSE, 'ring-operations ledger entry matches the active rings\' weekly operating cost');
+  const shipEntry = tickEntries.find((e) => e.category === 'ship-operations');
+  assert(!!shipEntry, 'a ship-operations ledger entry was recorded now that a starting mining fleet exists (Phase 6b)');
 
   console.log('\n--- Running ticks until treasury goes negative, to exercise debt interest ---');
   let ticksRun = 1;
@@ -63,12 +75,17 @@ async function main() {
   }
   console.log(`Treasury went negative after ${ticksRun} total ticks: $${save.station.treasury.toLocaleString()}`);
   const preInterestTreasury = save.station.treasury;
+  const ledgerLengthBeforeInterestTick = save.budgetLedger.length;
   save = runWeeklyTick(save);
-  const debtLedgerEntry = save.budgetLedger.find((e) => e.category === 'debt-interest' && e.date === save.station.currentDate);
+  const interestTickEntries = save.budgetLedger.slice(ledgerLengthBeforeInterestTick);
+  const debtLedgerEntry = interestTickEntries.find((e) => e.category === 'debt-interest');
   assert(!!debtLedgerEntry, 'a debt-interest ledger entry appears once treasury is negative');
+  assert(debtLedgerEntry!.amount > 0, 'debt interest amount is positive once treasury is negative');
+  const interestExpenseTotal = interestTickEntries.filter((e) => e.direction === 'expense').reduce((s, e) => s + e.amount, 0);
+  const interestIncomeTotal = interestTickEntries.filter((e) => e.direction === 'income').reduce((s, e) => s + e.amount, 0);
   assert(
-    save.station.treasury < preInterestTreasury - EXPECTED_WEEKLY_RING_EXPENSE,
-    'treasury drops by more than the baseline ring expense alone once debt interest applies'
+    Math.abs(save.station.treasury - (preInterestTreasury - interestExpenseTotal + interestIncomeTotal)) < 0.01,
+    'treasury matches the net of the debt-interest tick\'s recorded ledger entries'
   );
 
   console.log('\n--- Persisting mid-game save and reloading (simulating app restart) ---');

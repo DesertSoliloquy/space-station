@@ -62,8 +62,12 @@ export interface StationInventoryItem {
   itemType: string; // matches an equipment slug from the asset manifest
   acquiredDate: GameDate;
   condition: number; // 0.0-1.0
-  purchaseCost: Currency;
-  currentSellValue: Currency; // computed each tick
+  purchaseCost: Currency; // for the whole row, i.e. unit cost x quantity
+  currentSellValue: Currency; // for the whole row, computed each tick
   isListed: boolean;
   notes: string;
+  /** How many units this row represents (Phase 6b — stackable consumables
+   * like propellant tanks need a real count to draw down, not just
+   * presence/absence of a row). Always 1 for one-off durable assets. */
+  quantity: number;
 }

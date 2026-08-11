@@ -11,6 +11,7 @@ interface StationInventoryRow {
   current_sell_value: number;
   is_listed: number;
   notes: string;
+  quantity: number;
 }
 
 function fromRow(row: StationInventoryRow): StationInventoryItem {
@@ -24,6 +25,7 @@ function fromRow(row: StationInventoryRow): StationInventoryItem {
     currentSellValue: row.current_sell_value,
     isListed: row.is_listed === 1,
     notes: row.notes,
+    quantity: row.quantity,
   };
 }
 
@@ -35,8 +37,8 @@ export async function getAllStationInventoryItems(db: SqlDatabase): Promise<Stat
 export async function saveStationInventoryItem(db: SqlDatabase, item: StationInventoryItem): Promise<void> {
   await db.runAsync(
     `INSERT INTO station_inventory (
-      id, category, item_type, acquired_date, condition, purchase_cost, current_sell_value, is_listed, notes
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      id, category, item_type, acquired_date, condition, purchase_cost, current_sell_value, is_listed, notes, quantity
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       category = excluded.category,
       item_type = excluded.item_type,
@@ -45,7 +47,8 @@ export async function saveStationInventoryItem(db: SqlDatabase, item: StationInv
       purchase_cost = excluded.purchase_cost,
       current_sell_value = excluded.current_sell_value,
       is_listed = excluded.is_listed,
-      notes = excluded.notes`,
+      notes = excluded.notes,
+      quantity = excluded.quantity`,
     [
       item.id,
       item.category,
@@ -56,6 +59,7 @@ export async function saveStationInventoryItem(db: SqlDatabase, item: StationInv
       item.currentSellValue,
       item.isListed ? 1 : 0,
       item.notes,
+      item.quantity,
     ]
   );
 }
