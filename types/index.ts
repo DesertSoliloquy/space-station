@@ -12,6 +12,8 @@ export * from './touristReview';
 export * from './gameClock';
 export * from './morningMeeting';
 export * from './suite';
+export * from './patent';
+export * from './refugee';
 
 import type { Station, Spindle } from './station';
 import type { Ring } from './ring';
@@ -32,6 +34,8 @@ import type { TouristReview } from './touristReview';
 import type { GameClock } from './gameClock';
 import type { MorningMeetingTask } from './morningMeeting';
 import type { OrbitalSuite } from './suite';
+import type { Patent } from './patent';
+import type { RefugeeGroup } from './refugee';
 
 /** The full in-memory shape of a save file — everything the game tracks. */
 export interface SaveGame {
@@ -56,4 +60,6 @@ export interface SaveGame {
   morningMeetingTasks: MorningMeetingTask[];
   orbitalSuites: OrbitalSuite[];
   pendingLogFollowups: PendingLogFollowup[];
+  patents: Patent[];
+  refugeeGroups: RefugeeGroup[];
 }

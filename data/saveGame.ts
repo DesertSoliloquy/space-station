@@ -32,6 +32,8 @@ export async function loadSaveGame(db: SqlDatabase): Promise<SaveGame | null> {
     morningMeetingTasks,
     orbitalSuites,
     pendingLogFollowups,
+    patents,
+    refugeeGroups,
   ] = await Promise.all([
     repo.getAllRings(db),
     repo.getAllCrewLeaders(db),
@@ -51,6 +53,8 @@ export async function loadSaveGame(db: SqlDatabase): Promise<SaveGame | null> {
     repo.getAllMorningMeetingTasks(db),
     repo.getAllOrbitalSuites(db),
     repo.getAllPendingLogFollowups(db),
+    repo.getAllPatents(db),
+    repo.getAllRefugeeGroups(db),
   ]);
 
   return {
@@ -75,6 +79,8 @@ export async function loadSaveGame(db: SqlDatabase): Promise<SaveGame | null> {
     morningMeetingTasks,
     orbitalSuites,
     pendingLogFollowups,
+    patents,
+    refugeeGroups,
   };
 }
 
@@ -97,6 +103,8 @@ export async function persistSaveGame(db: SqlDatabase, save: SaveGame): Promise<
   for (const milestone of save.milestones) await repo.saveMilestone(db, milestone);
   for (const task of save.morningMeetingTasks) await repo.saveMorningMeetingTask(db, task);
   for (const suite of save.orbitalSuites) await repo.saveOrbitalSuite(db, suite);
+  for (const patent of save.patents) await repo.savePatent(db, patent);
+  for (const group of save.refugeeGroups) await repo.saveRefugeeGroup(db, group);
 
   // Log-style tables are append-only from the store's perspective; only rows
   // not yet in the DB get inserted, keyed by id.

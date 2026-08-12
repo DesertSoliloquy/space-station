@@ -18,3 +18,5 @@ export * from './touristReviewRepo';
 export * from './gameClockRepo';
 export * from './morningMeetingTaskRepo';
 export * from './orbitalSuiteRepo';
+export * from './patentRepo';
+export * from './refugeeGroupRepo';

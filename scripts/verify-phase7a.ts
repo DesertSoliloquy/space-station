@@ -84,11 +84,26 @@ async function main() {
   );
 
   console.log('\n--- No player action was ever required by anything in this phase ---');
-  // Nothing in this phase should have touched morningMeetingTasks or
-  // required approval — the only morning-meeting tasks present, if any,
-  // came from the pre-existing debug task generator, not this phase's content.
-  const nonDebugTasks = save.morningMeetingTasks.filter((t) => t.title !== 'Routine ring maintenance');
-  assert(nonDebugTasks.length === 0, 'Phase 7a content never created an approval-required morning-meeting task');
+  // engine/stationNews.ts (this phase's generator) has no code path that
+  // creates a MorningMeetingTask at all — it only ever returns log
+  // entries, reviews, and followups. Phase 7b's faction-event generator
+  // now runs in the same tick pipeline and legitimately creates real
+  // tasks, so this checks that every task present traces to a known
+  // source (the old debug generator or a Phase 7b source), not some
+  // unexpected task Phase 7a's own content shouldn't be able to produce.
+  const knownNonPhase7aSources = new Set([
+    'debug',
+    'megacorp-help',
+    'megacorp-hindrance',
+    'pirate-theft',
+    'pirate-black-market',
+    'belter-friction',
+    'martian-mining-interference',
+    'martian-research-interference',
+    'science-patent',
+  ]);
+  const unexpectedTasks = save.morningMeetingTasks.filter((t) => !knownNonPhase7aSources.has(t.source));
+  assert(unexpectedTasks.length === 0, "Phase 7a content never created a morning-meeting task itself (only Phase 7b's own sources appear)");
 
   console.log('\n--- Deterministically forcing the paired towel/Venus story ---');
   let forcedSave: SaveGame = createNewGame({

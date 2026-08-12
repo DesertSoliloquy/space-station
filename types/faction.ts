@@ -1,4 +1,4 @@
-import type { GameDate } from './common';
+import type { Currency, GameDate } from './common';
 
 export type FactionName =
   | 'soviet'
@@ -33,4 +33,11 @@ export interface Faction {
   lastInteractionDate: GameDate | null;
   tradeOffersActive: TradeOffer[];
   specialFlags: Record<string, unknown>;
+  /** space-station-content-design.md Part 3 — "law mandates public
+   * financial disclosures from all stations, viewable by the player for
+   * comparison against rivals." Null for the player's own faction, whose
+   * real numbers are used instead. A lightweight comparison display, not
+   * a simulated rival economy. */
+  publishedTreasury: Currency | null;
+  publishedWeeklyIncome: Currency | null;
 }

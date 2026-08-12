@@ -62,17 +62,21 @@ async function main() {
   assert(newPool!.count === RING_TYPICAL_HEADCOUNT.agriculture, "the new ring's crew pool is staffed with its real headcount");
 
   console.log('\n--- Morning meeting: generate, approve, reject ---');
+  // The ring-construction ticks above now also run Phase 7b's faction-event
+  // generation each week, so the queue may already hold real tasks by this
+  // point — check relative/by-id, not an assumed-empty starting queue.
   const treasuryBeforeTasks = save.station.treasury;
+  const tasksCountBefore = save.morningMeetingTasks.length;
   const taskA = generateTestTask(save.station.currentDate);
   save = { ...save, morningMeetingTasks: [...save.morningMeetingTasks, taskA] };
-  assert(save.morningMeetingTasks.length === 1, 'generated task appears in the queue');
+  assert(save.morningMeetingTasks.length === tasksCountBefore + 1, 'generated task appears in the queue');
   assert(taskA.cost > 0 && taskA.timeframeWeeks > 0, 'generated task has a real cost and timeframe');
 
   const approveResult = approveTask(save, taskA.id);
   assert(approveResult.error === null, 'approving a pending task succeeds');
   save = approveResult.save;
   assert(save.station.treasury === treasuryBeforeTasks - taskA.cost, 'treasury dropped by exactly the approved task cost');
-  assert(save.morningMeetingTasks[0].status === 'approved', 'task status becomes approved');
+  assert(save.morningMeetingTasks.find((t) => t.id === taskA.id)!.status === 'approved', 'task status becomes approved');
 
   const treasuryAfterApproval = save.station.treasury;
   const taskB = generateTestTask(save.station.currentDate);
@@ -84,11 +88,19 @@ async function main() {
   assert(save.morningMeetingTasks.find((t) => t.id === taskB.id)!.status === 'rejected', 'task status becomes rejected');
 
   console.log('\n--- Sorting: shortest timeframe first ---');
+  // Real Phase 7b tasks may already be pending in the queue by this point
+  // (e.g. from the 26-week ring-construction ticks above), possibly with
+  // their own 1-week timeframe and an earlier createdDate — so checking
+  // that longTask/shortTask land in the correct order *relative to each
+  // other* is the real invariant, not that shortTask is literally first
+  // in the whole queue.
   const shortTask = { ...generateTestTask(save.station.currentDate), timeframeWeeks: 1 };
   const longTask = { ...generateTestTask(save.station.currentDate), timeframeWeeks: 2 };
   save = { ...save, morningMeetingTasks: [...save.morningMeetingTasks, longTask, shortTask] };
   const sorted = sortTaskQueue(save.morningMeetingTasks);
-  assert(sorted[0].id === shortTask.id, 'the 1-week task sorts before the 2-week task');
+  const shortIndex = sorted.findIndex((t) => t.id === shortTask.id);
+  const longIndex = sorted.findIndex((t) => t.id === longTask.id);
+  assert(shortIndex < longIndex, 'the 1-week task sorts before the 2-week task');
 
   console.log('\n--- Persisting and reloading through SQLite ---');
   const db = await openNodeSqliteDb(DB_PATH);

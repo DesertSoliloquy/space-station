@@ -95,6 +95,17 @@ function defaultRingName(type: RingType): string {
   }
 }
 
+// space-station-content-design.md Part 3 — "law mandates public financial
+// disclosures from all stations." Synthetic, plausible figures for every
+// rival faction, generated once at game start rather than a simulated
+// rival economy — a comparison display, not a new economic subsystem.
+const RIVAL_PUBLISHED_TREASURY_RANGE: [number, number] = [400_000_000, 3_200_000_000];
+const RIVAL_PUBLISHED_WEEKLY_INCOME_RANGE: [number, number] = [8_000_000, 60_000_000];
+
+function randomInRange([min, max]: [number, number]): number {
+  return min + Math.random() * (max - min);
+}
+
 function buildFaction(name: FactionName, playerFaction: FactionName): Faction {
   const isPlayerFaction = name === playerFaction;
   return {
@@ -105,6 +116,8 @@ function buildFaction(name: FactionName, playerFaction: FactionName): Faction {
     lastInteractionDate: null,
     tradeOffersActive: [],
     specialFlags: {},
+    publishedTreasury: isPlayerFaction ? null : randomInRange(RIVAL_PUBLISHED_TREASURY_RANGE),
+    publishedWeeklyIncome: isPlayerFaction ? null : randomInRange(RIVAL_PUBLISHED_WEEKLY_INCOME_RANGE),
   };
 }
 
@@ -275,6 +288,8 @@ export function createNewGame(options: NewGameOptions): SaveGame {
     morningMeetingTasks: [],
     orbitalSuites: buildStartingOrbitalSuites(difficulty, gameStartDate),
     pendingLogFollowups: [],
+    patents: [],
+    refugeeGroups: [],
     gameClock: {
       id: generateId(),
       realMinutesPerGameWeek: 20,

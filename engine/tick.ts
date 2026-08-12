@@ -28,6 +28,22 @@ import { generateId } from './id';
 import { advanceMiningFleet, driftMineralMarket } from './mining';
 import { advanceSuiteOccupancy, computeWeeklySuiteMaintenance, computeWeeklySuiteRentalIncome } from './suites';
 import { generateStationNewsForTick, applyTowelStoryVacancy } from './stationNews';
+import {
+  rollMegacorpHelp,
+  rollMegacorpHindrance,
+  rollPirateTheft,
+  rollPirateBlackMarket,
+  rollBelterFriction,
+  rollMartianMiningInterference,
+  rollMartianResearchInterference,
+  rollMiningCraftSeizure,
+  computeActiveBeltYieldReductionPercent,
+  advanceMiningIncidents,
+  rollNeighborStationFailure,
+  advanceRefugeeGroups,
+} from './factionEvents';
+import { rollPatentDiscovery, computeWeeklyPatentRoyalty, applyResearchInterference, RESEARCH_INTERFERENCE_DELAY_WEEKS } from './patents';
+import type { MorningMeetingTask, StationLogEntry, MiningIncident, StationEvent } from '../types';
 
 export function runWeeklyTick(save: SaveGame): SaveGame {
   const nextDate = addWeeks(save.station.currentDate, 1);
@@ -50,8 +66,14 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
   const debtInterest = computeWeeklyDebtInterest(save.station.treasury, save.station.debtInterestRate);
   const shipExpense = computeWeeklyShipOperatingExpense(save.ships);
 
+  // Mining incidents (Martian claim disputes, craft seizures) are advanced
+  // before this week's mining rolls, so a caution period that naturally
+  // ends this week no longer reduces this week's yield.
+  const incidentAdvance = advanceMiningIncidents(save.miningIncidents, nextDate);
+  const beltYieldReductionPercent = computeActiveBeltYieldReductionPercent(incidentAdvance.incidents);
+
   const mineralMarket = driftMineralMarket(save.mineralMarket, nextDate);
-  const miningTick = advanceMiningFleet(save.ships, mineralMarket, save.station.difficulty, nextDate);
+  const miningTick = advanceMiningFleet(save.ships, mineralMarket, save.station.difficulty, nextDate, beltYieldReductionPercent);
 
   const suiteOccupancyTick = advanceSuiteOccupancy(save.orbitalSuites, nextDate);
   const advancedSuites = suiteOccupancyTick.suites;
@@ -67,6 +89,67 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     ...save.pendingLogFollowups.filter((f) => !news.publishedFollowupIds.includes(f.id)),
     ...news.newPendingFollowups,
   ];
+
+  // --- Phase 7b: faction events, Science & Education patents, refugees ---
+  const newTasks: MorningMeetingTask[] = [];
+  const factionLogEntries: StationLogEntry[] = [...incidentAdvance.logEntries];
+  let miningIncidents: MiningIncident[] = incidentAdvance.incidents;
+  let patents = save.patents;
+  let events: StationEvent[] = save.events;
+  let pendingFollowupsWithFaction = pendingLogFollowups;
+  let shipsAfterSeizure = miningTick.ships;
+
+  const megacorpHelp = rollMegacorpHelp(nextDate);
+  if (megacorpHelp) newTasks.push(megacorpHelp);
+  const megacorpHindrance = rollMegacorpHindrance(nextDate);
+  if (megacorpHindrance) newTasks.push(megacorpHindrance);
+  const pirateTheft = rollPirateTheft(nextDate);
+  if (pirateTheft) newTasks.push(pirateTheft);
+  const pirateBlackMarket = rollPirateBlackMarket(nextDate);
+  if (pirateBlackMarket) newTasks.push(pirateBlackMarket);
+  const belterFriction = rollBelterFriction(nextDate);
+  if (belterFriction) newTasks.push(belterFriction);
+
+  if (save.station.difficulty === 'hard') {
+    const miningInterference = rollMartianMiningInterference({ ...save, factions: save.factions }, nextDate);
+    if (miningInterference) {
+      newTasks.push(miningInterference.task);
+      miningIncidents = [...miningIncidents, miningInterference.incident];
+    }
+    const researchInterference = rollMartianResearchInterference(
+      { ...save, patents },
+      nextDate,
+      RESEARCH_INTERFERENCE_DELAY_WEEKS
+    );
+    if (researchInterference) {
+      newTasks.push(researchInterference.task);
+      patents = applyResearchInterference({ ...save, patents }, researchInterference.patentId).patents;
+    }
+  }
+
+  const seizure = rollMiningCraftSeizure({ ...save, ships: shipsAfterSeizure }, nextDate);
+  if (seizure) {
+    shipsAfterSeizure = seizure.ships;
+    miningIncidents = [...miningIncidents, seizure.incident];
+    factionLogEntries.push(seizure.logEntry);
+    pendingFollowupsWithFaction = [...pendingFollowupsWithFaction, seizure.followup];
+  }
+
+  const discovery = rollPatentDiscovery(nextDate);
+  if (discovery) {
+    newTasks.push(discovery.task);
+    patents = [...patents, discovery.patent];
+  }
+  const patentRoyaltyIncome = computeWeeklyPatentRoyalty(save.patents, nextDate);
+
+  const neighborFailure = save.events.some((e) => e.category === 'distress-call' && !e.resolved)
+    ? null
+    : rollNeighborStationFailure(nextDate);
+  if (neighborFailure) events = [...events, neighborFailure];
+
+  const habitationRing = rings.find((r) => r.type === 'habitation-medical');
+  const refugeeTick = advanceRefugeeGroups(save.refugeeGroups, crewPools, habitationRing?.id ?? null, nextDate);
+  const crewPoolsAfterRefugees = refugeeTick.crewPools;
 
   const ledgerEntries: BudgetLedgerEntry[] = [
     {
@@ -117,10 +200,30 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
       ringId: null,
     });
   }
+  if (patentRoyaltyIncome > 0) {
+    ledgerEntries.push({
+      id: generateId(),
+      date: nextDate,
+      category: 'patent-royalty',
+      amount: patentRoyaltyIncome,
+      direction: 'income',
+      ringId: null,
+    });
+  }
+  if (refugeeTick.reimbursementIncome > 0) {
+    ledgerEntries.push({
+      id: generateId(),
+      date: nextDate,
+      category: 'refugee-reimbursement',
+      amount: refugeeTick.reimbursementIncome,
+      direction: 'income',
+      ringId: null,
+    });
+  }
 
   let payroll = 0;
   if (isPayday(save.station.foundedDate, nextDate)) {
-    const totalCrew = crewLeaders.length + crewPools.reduce((sum, pool) => sum + pool.count, 0);
+    const totalCrew = crewLeaders.length + crewPoolsAfterRefugees.reduce((sum, pool) => sum + pool.count, 0);
     payroll = computeBiweeklyPayroll(totalCrew, save.station.wageMultiplier, save.station.inflationIndex);
     ledgerEntries.push({
       id: generateId(),
@@ -140,6 +243,8 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     payroll -
     suiteMaintenance +
     suiteRentalIncome +
+    patentRoyaltyIncome +
+    refugeeTick.reimbursementIncome +
     miningTick.treasuryDelta;
 
   return {
@@ -156,14 +261,25 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     },
     rings,
     crewLeaders,
-    crewPools,
-    ships: miningTick.ships,
+    crewPools: crewPoolsAfterRefugees,
+    crewSourceEvents: [...save.crewSourceEvents, ...refugeeTick.crewSourceEvents],
+    ships: shipsAfterSeizure,
     mineralMarket,
     orbitalSuites,
+    miningIncidents,
+    patents,
+    events,
+    refugeeGroups: refugeeTick.refugeeGroups,
     budgetLedger: [...save.budgetLedger, ...ledgerEntries],
-    stationLog: [...save.stationLog, ...miningTick.stationLogEntries, ...suiteOccupancyTick.logEntries, ...news.logEntries],
+    stationLog: [
+      ...save.stationLog,
+      ...miningTick.stationLogEntries,
+      ...suiteOccupancyTick.logEntries,
+      ...news.logEntries,
+      ...factionLogEntries,
+    ],
     touristReviews: [...save.touristReviews, ...news.touristReviews],
-    pendingLogFollowups,
-    morningMeetingTasks: advanceMorningMeetingQueue(save.morningMeetingTasks, nextDate),
+    pendingLogFollowups: pendingFollowupsWithFaction,
+    morningMeetingTasks: [...advanceMorningMeetingQueue(save.morningMeetingTasks, nextDate), ...newTasks],
   };
 }

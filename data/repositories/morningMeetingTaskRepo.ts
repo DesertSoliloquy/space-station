@@ -11,6 +11,9 @@ interface MorningMeetingTaskRow {
   status: string;
   approved_date: string | null;
   resolved_date: string | null;
+  source: string;
+  related_entity_id: string | null;
+  rejection_consequence_json: string | null;
 }
 
 function fromRow(row: MorningMeetingTaskRow): MorningMeetingTask {
@@ -24,6 +27,11 @@ function fromRow(row: MorningMeetingTaskRow): MorningMeetingTask {
     status: row.status as MorningMeetingTask['status'],
     approvedDate: row.approved_date,
     resolvedDate: row.resolved_date,
+    source: row.source as MorningMeetingTask['source'],
+    relatedEntityId: row.related_entity_id,
+    rejectionConsequence: row.rejection_consequence_json
+      ? (JSON.parse(row.rejection_consequence_json) as MorningMeetingTask['rejectionConsequence'])
+      : null,
   };
 }
 
@@ -35,8 +43,9 @@ export async function getAllMorningMeetingTasks(db: SqlDatabase): Promise<Mornin
 export async function saveMorningMeetingTask(db: SqlDatabase, task: MorningMeetingTask): Promise<void> {
   await db.runAsync(
     `INSERT INTO morning_meeting_tasks (
-      id, title, description, cost, timeframe_weeks, created_date, status, approved_date, resolved_date
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      id, title, description, cost, timeframe_weeks, created_date, status, approved_date, resolved_date,
+      source, related_entity_id, rejection_consequence_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       title = excluded.title,
       description = excluded.description,
@@ -45,7 +54,10 @@ export async function saveMorningMeetingTask(db: SqlDatabase, task: MorningMeeti
       created_date = excluded.created_date,
       status = excluded.status,
       approved_date = excluded.approved_date,
-      resolved_date = excluded.resolved_date`,
+      resolved_date = excluded.resolved_date,
+      source = excluded.source,
+      related_entity_id = excluded.related_entity_id,
+      rejection_consequence_json = excluded.rejection_consequence_json`,
     [
       task.id,
       task.title,
@@ -56,6 +68,9 @@ export async function saveMorningMeetingTask(db: SqlDatabase, task: MorningMeeti
       task.status,
       task.approvedDate,
       task.resolvedDate,
+      task.source,
+      task.relatedEntityId,
+      task.rejectionConsequence ? JSON.stringify(task.rejectionConsequence) : null,
     ]
   );
 }

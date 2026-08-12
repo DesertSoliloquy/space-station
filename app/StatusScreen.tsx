@@ -15,6 +15,7 @@ import RingDetailModal from './RingDetailModal';
 import PurchaseScreen from './PurchaseScreen';
 import MiningOperationsScreen from './MiningOperationsScreen';
 import StationNewsScreen from './StationNewsScreen';
+import FinancialDisclosuresScreen from './FinancialDisclosuresScreen';
 
 interface StatusScreenProps {
   save: SaveGame;
@@ -38,11 +39,13 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
   const approveTask = useGameStore((s) => s.approveTask);
   const rejectTask = useGameStore((s) => s.rejectTask);
   const offerRaise = useGameStore((s) => s.offerRaise);
+  const resolveStationEvent = useGameStore((s) => s.resolveStationEvent);
   const [pickerSlot, setPickerSlot] = useState<number | null>(null);
   const [detailRing, setDetailRing] = useState<Ring | null>(null);
   const [purchaseScreenOpen, setPurchaseScreenOpen] = useState(false);
   const [miningScreenOpen, setMiningScreenOpen] = useState(false);
   const [newsScreenOpen, setNewsScreenOpen] = useState(false);
+  const [disclosuresScreenOpen, setDisclosuresScreenOpen] = useState(false);
 
   const crewLeaderCount = save.crewLeaders.length;
   const crewPoolCount = save.crewPools.reduce((sum, pool) => sum + pool.count, 0);
@@ -84,6 +87,11 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
     (e) => e.date === save.station.currentDate && (e.category === 'suite-vacancy' || e.category === 'suite-re-rental')
   );
 
+  // space-station-content-design.md Part 4.1 — the neighbor-station
+  // catastrophic-failure event is a real fund/decline decision, so it's
+  // rendered here rather than folded into the informational items above.
+  const pendingStationEvents = save.events.filter((e) => !e.resolved);
+
   const handleSelectRingType = async (ringType: RingType) => {
     if (pickerSlot === null) return;
     const error = await startRingConstruction(db, pickerSlot, ringType);
@@ -113,6 +121,11 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
     if (error) Alert.alert('Cannot offer raise', error);
   };
 
+  const handleResolveEvent = async (eventId: string, choiceId: string) => {
+    const error = await resolveStationEvent(db, eventId, choiceId);
+    if (error) Alert.alert('Cannot resolve', error);
+  };
+
   return (
     <ScrollView
       style={styles.container}
@@ -133,7 +146,7 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
         <StatField label="Current date" value={save.station.currentDate} />
         <StatField label="Cash on hand" value={formatCurrency(save.station.treasury)} />
         <StatField label="Station worth" value={formatCurrency(stationWorth)} />
-        <StatField label="Reputation" value={PLACEHOLDER} />
+        <StatField label="Reputation" value={Math.round(save.station.reputationGlobal).toString()} />
       </Section>
 
       <Section title="Purchasing">
@@ -184,9 +197,18 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
           pendingTasks.map((task) => (
             <View key={task.id} style={styles.taskCard}>
               <Text style={styles.taskTitle}>{task.title}</Text>
+              <Text style={styles.taskDetail}>{task.description}</Text>
               <Text style={styles.taskDetail}>
-                ${task.cost.toLocaleString()} — {task.timeframeWeeks} week(s)
+                {task.cost < 0
+                  ? `Grant of $${Math.abs(task.cost).toLocaleString()} if approved`
+                  : `$${task.cost.toLocaleString()}`}{' '}
+                — {task.timeframeWeeks} week(s)
               </Text>
+              {task.rejectionConsequence && (
+                <Text style={styles.taskDetail}>
+                  Declining: {task.rejectionConsequence.description}
+                </Text>
+              )}
               <View style={styles.taskActions}>
                 <Pressable style={styles.approveButton} onPress={() => handleApprove(task.id)}>
                   <Text style={styles.taskActionText}>Approve</Text>
@@ -198,6 +220,23 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
             </View>
           ))
         )}
+        {pendingStationEvents.map((event) => (
+          <View key={event.id} style={styles.taskCard}>
+            <Text style={styles.taskTitle}>Distress call</Text>
+            <Text style={styles.taskDetail}>{event.description}</Text>
+            <View style={styles.taskActions}>
+              {event.choices.map((choice) => (
+                <Pressable
+                  key={choice.id}
+                  style={choice.id === 'fund' ? styles.approveButton : styles.rejectButton}
+                  onPress={() => handleResolveEvent(event.id, choice.id)}
+                >
+                  <Text style={styles.taskActionText}>{choice.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ))}
         {lowDotReviewsThisWeek.map((review) => (
           <View key={review.id} style={styles.taskCard}>
             <Text style={styles.taskTitle}>
@@ -275,6 +314,12 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
         </Pressable>
       </Section>
 
+      <Section title="Financial Disclosures">
+        <Pressable style={styles.debugButton} onPress={() => setDisclosuresScreenOpen(true)}>
+          <Text style={styles.debugButtonText}>Open Financial Disclosures</Text>
+        </Pressable>
+      </Section>
+
       <Section title="Other">
         <StatField label="Other purchase-item counts" value={PLACEHOLDER} />
       </Section>
@@ -310,6 +355,11 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
         onClose={() => setMiningScreenOpen(false)}
       />
       <StationNewsScreen visible={newsScreenOpen} save={save} onClose={() => setNewsScreenOpen(false)} />
+      <FinancialDisclosuresScreen
+        visible={disclosuresScreenOpen}
+        save={save}
+        onClose={() => setDisclosuresScreenOpen(false)}
+      />
     </ScrollView>
   );
 }

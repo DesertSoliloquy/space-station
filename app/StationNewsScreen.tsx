@@ -23,6 +23,7 @@ const CATEGORY_LABELS: Record<StationLogCategory, string> = {
   mining: 'Mining',
   'suite-vacancy': 'Suite Vacancy',
   'suite-re-rental': 'Suite Re-Rental',
+  'faction-event': 'Faction',
 };
 
 // space-station-phase7a-newspaper.md: a Station News / Log screen showing

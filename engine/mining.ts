@@ -100,10 +100,15 @@ export function dispatchShip(save: SaveGame, shipId: string, destination: Mining
   };
 }
 
-export function rollCargoValue(destination: MiningDestination, difficulty: Difficulty): number {
+/** yieldReductionPercent (0-100+) — active Martian mining incidents
+ * (space-station-content-design.md 5.5), computed by
+ * engine/factionEvents.ts's computeActiveBeltYieldReductionPercent and
+ * meaningful for belt trips only. */
+export function rollCargoValue(destination: MiningDestination, difficulty: Difficulty, yieldReductionPercent = 0): number {
   const base = BASE_GROSS_VALUE[destination] * YIELD_MULTIPLIER_BY_DIFFICULTY[difficulty];
   const jitter = 1 + (Math.random() * 2 - 1) * JITTER_FACTOR;
-  return base * jitter;
+  const reductionMultiplier = destination === 'belt' ? Math.max(0, 1 - yieldReductionPercent / 100) : 1;
+  return base * jitter * reductionMultiplier;
 }
 
 /** Weighted blend of every mineral's current price index (1.0 = baseline),
@@ -142,7 +147,8 @@ export function advanceMiningFleet(
   ships: Ship[],
   mineralMarket: MineralMarket[],
   difficulty: Difficulty,
-  nextDate: string
+  nextDate: string,
+  beltYieldReductionPercent = 0
 ): MiningTickResult {
   const ledgerEntries: BudgetLedgerEntry[] = [];
   const stationLogEntries: StationLogEntry[] = [];
@@ -170,7 +176,7 @@ export function advanceMiningFleet(
         };
       }
       case 'mining-belt': {
-        const value = rollCargoValue('belt', difficulty);
+        const value = rollCargoValue('belt', difficulty, beltYieldReductionPercent);
         return {
           ...ship,
           status: 'inbound-belt',

@@ -19,7 +19,8 @@ export type StationLogCategory =
   | 'guest-review-tourist'
   | 'mining'
   | 'suite-vacancy'
-  | 'suite-re-rental';
+  | 'suite-re-rental'
+  | 'faction-event';
 
 export interface StationLogEntry {
   id: string;

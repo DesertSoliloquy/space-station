@@ -127,7 +127,9 @@ export const SCHEMA_STATEMENTS: string[] = [
     relationship_state TEXT NOT NULL,
     last_interaction_date TEXT,
     trade_offers_active_json TEXT NOT NULL,
-    special_flags_json TEXT NOT NULL
+    special_flags_json TEXT NOT NULL,
+    published_treasury REAL,
+    published_weekly_income REAL
   )`,
 
   `CREATE TABLE IF NOT EXISTS budget_ledger (
@@ -256,6 +258,31 @@ export const SCHEMA_STATEMENTS: string[] = [
     created_date TEXT NOT NULL,
     status TEXT NOT NULL,
     approved_date TEXT,
-    resolved_date TEXT
+    resolved_date TEXT,
+    source TEXT NOT NULL DEFAULT 'debug',
+    related_entity_id TEXT,
+    rejection_consequence_json TEXT
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS patents (
+    id TEXT PRIMARY KEY,
+    discovered_date TEXT NOT NULL,
+    status TEXT NOT NULL,
+    research_cost REAL NOT NULL,
+    weekly_royalty REAL NOT NULL,
+    approved_date TEXT,
+    royalty_start_date TEXT,
+    interference_delay_weeks INTEGER NOT NULL DEFAULT 0
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS refugee_groups (
+    id TEXT PRIMARY KEY,
+    arrived_date TEXT NOT NULL,
+    headcount INTEGER NOT NULL,
+    total_funding_cost REAL NOT NULL,
+    reimbursed_so_far REAL NOT NULL,
+    weekly_reimbursement REAL NOT NULL,
+    reimbursement_weeks_remaining INTEGER NOT NULL,
+    crew_joined_so_far INTEGER NOT NULL
   )`,
 ];
