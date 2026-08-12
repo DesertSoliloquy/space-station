@@ -20,7 +20,14 @@ export type StationLogCategory =
   | 'mining'
   | 'suite-vacancy'
   | 'suite-re-rental'
-  | 'faction-event';
+  | 'faction-event'
+  | 'fidgewick';
+
+// space-station-phase7a-addendum-fidgewick.md — a slug into the relevant
+// art module (e.g. app/fidgewickArt.ts) identifying an illustration to
+// show alongside this entry, for the small set of content that has real
+// finished art. Null for the vast majority of entries, which are text-only.
+export type StationLogImageId = 'fidgewick-1' | 'fidgewick-2' | 'fidgewick-3';
 
 export interface StationLogEntry {
   id: string;
@@ -29,6 +36,7 @@ export interface StationLogEntry {
   headline: string;
   body: string;
   relatedEntityId: string | null; // optionally a ring/location/ship reference
+  imageId: StationLogImageId | null;
 }
 
 // space-station-content-design.md 5.9 — a small pool of entries publish a

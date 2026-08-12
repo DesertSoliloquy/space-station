@@ -6,7 +6,14 @@ import { unlinkSync, existsSync } from 'node:fs';
 import { openNodeSqliteDb } from '../data/sqlite/nodeSqliteDriver';
 import { createNewGame } from '../engine/newGame';
 import { runWeeklyTick } from '../engine/tick';
-import { TOWEL_REVIEW_PART_1, TOWEL_REVIEW_PART_2 } from '../engine/stationNewsContent';
+import {
+  TOWEL_REVIEW_PART_1,
+  TOWEL_REVIEW_PART_2,
+  FIDGEWICK_POCKET_PICKING_ITEMS,
+  FIDGEWICK_TOXIC_DISCOVERY_TEXT,
+  BEAR_LOCATIONS,
+  buildFidgewickShowerIncidentText,
+} from '../engine/stationNewsContent';
 import { persistSaveGame, loadSaveGame } from '../data/saveGame';
 import type { SaveGame, StationLogCategory } from '../types';
 
@@ -164,6 +171,85 @@ async function main() {
   const towelReviewCountAfter = forcedSave.touristReviews.filter((r) => r.text === TOWEL_REVIEW_PART_1).length;
   assert(towelReviewCountAfter === towelReviewCountBefore, 'the towel story did not fire again even with every roll forced to succeed');
 
+  console.log('\n--- Fidgewick addendum: pocket-picking + toxic discovery (forced) ---');
+  let fidgewickSave: SaveGame = createNewGame({
+    stationName: 'Fidgewick Test Station',
+    stationDirectorName: 'Rivera',
+    factionAffiliation: 'lunan',
+    difficulty: 'easy',
+    gameStartDate: '2101-01-01',
+  });
+  assert(fidgewickSave.station.fidgewickToxicDiscoveryFired === false, 'toxic-discovery flag has not fired at game start');
+  assert(fidgewickSave.crewLeaders.length > 0, 'a fresh game has crew leaders to pick from');
+  const forceLow = Math.random;
+  Math.random = () => 0; // forces every roll to succeed and every pool pick to index 0
+  try {
+    fidgewickSave = runWeeklyTick(fidgewickSave);
+  } finally {
+    Math.random = forceLow;
+  }
+  const fidgewickEntries = fidgewickSave.stationLog.filter((e) => e.category === 'fidgewick');
+  assert(fidgewickEntries.length >= 2, 'both the pocket-picking sighting and the toxic-discovery beat fired on the forced tick');
+  const pocketPickEntry = fidgewickEntries.find((e) => e.body.includes('making off with'));
+  assert(!!pocketPickEntry, 'a pocket-picking entry was generated');
+  assert(
+    pocketPickEntry!.body.includes(FIDGEWICK_POCKET_PICKING_ITEMS[0]) &&
+      pocketPickEntry!.body.includes(fidgewickSave.crewLeaders[0].name) &&
+      pocketPickEntry!.body.includes(BEAR_LOCATIONS[0]),
+    'the pocket-picking entry reads with a real slotted item, crew name, and location (not placeholder text)'
+  );
+  assert(
+    pocketPickEntry!.imageId === 'fidgewick-1' || pocketPickEntry!.imageId === 'fidgewick-3',
+    'the pocket-picking entry carries one of Fidgewick\'s general-sighting images'
+  );
+  const toxicEntry = fidgewickEntries.find((e) => e.body === FIDGEWICK_TOXIC_DISCOVERY_TEXT);
+  assert(!!toxicEntry, 'the toxic-discovery narrative beat fired');
+  assert(toxicEntry!.imageId === 'fidgewick-1', 'the toxic-discovery entry carries a Fidgewick image');
+  assert(fidgewickSave.station.fidgewickToxicDiscoveryFired === true, 'the toxic-discovery flag is now set');
+
+  console.log('\n--- Toxic discovery never fires twice (max once per game) ---');
+  const toxicCountBefore = fidgewickSave.stationLog.filter((e) => e.body === FIDGEWICK_TOXIC_DISCOVERY_TEXT).length;
+  Math.random = () => 0;
+  try {
+    for (let i = 0; i < 5; i++) fidgewickSave = runWeeklyTick(fidgewickSave);
+  } finally {
+    Math.random = forceLow;
+  }
+  const toxicCountAfter = fidgewickSave.stationLog.filter((e) => e.body === FIDGEWICK_TOXIC_DISCOVERY_TEXT).length;
+  assert(toxicCountAfter === toxicCountBefore, 'the toxic-discovery beat did not fire again even with every roll forced to succeed');
+
+  console.log('\n--- Fidgewick addendum: guest-suite shower incident (forced, vacant suite) ---');
+  let showerSave: SaveGame = createNewGame({
+    stationName: 'Shower Test Station',
+    stationDirectorName: 'Rivera',
+    factionAffiliation: 'lunan',
+    difficulty: 'easy',
+    gameStartDate: '2101-01-01',
+  });
+  showerSave = {
+    ...showerSave,
+    station: { ...showerSave.station, fidgewickToxicDiscoveryFired: true }, // isolate this test to just the shower beat
+    // weeksUntilReRentalRoll must stay > 0, or the forced re-rental roll
+    // (also forced to succeed below) re-occupies the suite before the
+    // Fidgewick shower-incident check ever sees it as vacant.
+    orbitalSuites: showerSave.orbitalSuites.map((s) => ({ ...s, occupied: false, weeksRemaining: null, weeksUntilReRentalRoll: 5 })),
+  };
+  const forceLow2 = Math.random;
+  Math.random = () => 0;
+  try {
+    showerSave = runWeeklyTick(showerSave);
+  } finally {
+    Math.random = forceLow2;
+  }
+  const showerEntry = showerSave.stationLog.find((e) => e.category === 'fidgewick' && e.imageId === 'fidgewick-2');
+  assert(!!showerEntry, 'the guest-suite shower incident fired when a suite is vacant');
+  const expectedShowerSuite = showerSave.orbitalSuites[0];
+  assert(
+    showerEntry!.body === buildFidgewickShowerIncidentText(expectedShowerSuite.suiteNumber),
+    'the shower incident names the actual vacant suite number'
+  );
+  assert(showerEntry!.relatedEntityId === expectedShowerSuite.id, "the shower incident's relatedEntityId points at the real suite");
+
   console.log('\n--- Persisting and reloading through SQLite ---');
   const db = await openNodeSqliteDb(DB_PATH);
   await persistSaveGame(db, save);
@@ -181,6 +267,24 @@ async function main() {
     'dots round-trip as numbers'
   );
   assert(reloaded.station.towelReviewStoryFired === save.station.towelReviewStoryFired, 'towelReviewStoryFired round-trips');
+
+  console.log('\n--- Fidgewick fields round-trip through SQLite ---');
+  // Reuses `save`/`reloaded` from the natural 100-tick run above rather than
+  // re-persisting a forced-random save: with Math.random pinned to a single
+  // value, every generateId() call in that tick collides on the same id,
+  // which trips SQLite's primary-key constraint on the second insert.
+  const fidgewickLogEntry = save.stationLog.find((e) => e.category === 'fidgewick' && e.imageId !== null);
+  if (fidgewickLogEntry) {
+    const reloadedFidgewickEntry = reloaded.stationLog.find((e) => e.id === fidgewickLogEntry.id);
+    assert(!!reloadedFidgewickEntry, 'the naturally-generated Fidgewick entry round-trips');
+    assert(reloadedFidgewickEntry!.imageId === fidgewickLogEntry.imageId, 'imageId round-trips on a real Fidgewick entry');
+  } else {
+    console.log('(no image-bearing Fidgewick entry appeared in the natural 100-tick run — skipping imageId round-trip check)');
+  }
+  assert(
+    reloaded.station.fidgewickToxicDiscoveryFired === save.station.fidgewickToxicDiscoveryFired,
+    'fidgewickToxicDiscoveryFired round-trips'
+  );
 
   console.log('\nAll Phase 7a checks passed.');
 }

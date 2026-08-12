@@ -8,6 +8,7 @@ interface StationLogRow {
   headline: string;
   body: string;
   related_entity_id: string | null;
+  image_id: string | null;
 }
 
 function fromRow(row: StationLogRow): StationLogEntry {
@@ -18,6 +19,7 @@ function fromRow(row: StationLogRow): StationLogEntry {
     headline: row.headline,
     body: row.body,
     relatedEntityId: row.related_entity_id,
+    imageId: row.image_id as StationLogEntry['imageId'],
   };
 }
 
@@ -28,8 +30,8 @@ export async function getAllStationLogEntries(db: SqlDatabase): Promise<StationL
 
 export async function insertStationLogEntry(db: SqlDatabase, entry: StationLogEntry): Promise<void> {
   await db.runAsync(
-    `INSERT INTO station_log (id, date, category, headline, body, related_entity_id) VALUES (?, ?, ?, ?, ?, ?)`,
-    [entry.id, entry.date, entry.category, entry.headline, entry.body, entry.relatedEntityId]
+    `INSERT INTO station_log (id, date, category, headline, body, related_entity_id, image_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [entry.id, entry.date, entry.category, entry.headline, entry.body, entry.relatedEntityId, entry.imageId]
   );
 }
 

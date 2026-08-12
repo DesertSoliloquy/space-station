@@ -338,3 +338,27 @@ export const GENERAL_TOURIST_REVIEW_FRAGMENTS: { text: string; dots: number }[] 
   { text: 'Noisy corridors at night and a billing mixup we had to sort out ourselves.', dots: 1 },
   { text: 'Would not recommend. Multiple issues went unresolved during our stay.', dots: 0 },
 ];
+
+// space-station-phase7a-addendum-fidgewick.md — Fidgewick is an
+// established station resident from turn one (not a Phase 8 discovery).
+// Items he's caught making off with, per the addendum's exact list.
+export const FIDGEWICK_POCKET_PICKING_ITEMS: string[] = [
+  'keys',
+  'a pass card',
+  'a security code',
+  'a pair of glasses',
+  'a wedding ring',
+  'a comb',
+];
+
+// A single narrative moment, not a recurring template — fires at most
+// once per game (station.fidgewickToxicDiscoveryFired).
+export const FIDGEWICK_TOXIC_DISCOVERY_TEXT =
+  "A member of the medical staff brushed against Fidgewick during a routine duct inspection and came away with a mild rash and a strange metallic taste that lingered for hours. Station medical has quietly updated the wiki: whatever Fidgewick actually is, direct skin contact is now discouraged station-wide. He seems unbothered by the news.";
+
+// Occasional guest-suite incident, connected to the suite vacancy state
+// from the re-rental addendum — a vacant suite is when this plausibly
+// happens.
+export function buildFidgewickShowerIncidentText(suiteNumber: number): string {
+  return `Housekeeping arrived to prep Orbital Suite ${suiteNumber} for its next guest and found the shower freshly used and the towels in complete disarray. No sign of who — or what — had been there. Fidgewick, presumably, again.`;
+}

@@ -206,6 +206,7 @@ export function advanceMiningFleet(
           headline: `${displayName} returns from ${destinationLabel}`,
           body: `${displayName} has returned from ${destinationLabel} with a cargo valued at $${Math.round(saleValue).toLocaleString()}.`,
           relatedEntityId: ship.id,
+          imageId: null,
         });
         return {
           ...ship,

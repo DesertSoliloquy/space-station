@@ -29,6 +29,10 @@ export interface Station {
   /** space-station-content-design.md 5.9 — the towel/Venus paired story
    * fires at most once per game; this flag prevents a repeat. */
   towelReviewStoryFired: boolean;
+  /** space-station-phase7a-addendum-fidgewick.md — the "discovered toxic
+   * to humans" story beat is a single narrative moment, not a recurring
+   * template; this flag prevents a repeat. */
+  fidgewickToxicDiscoveryFired: boolean;
 }
 
 /** Central hub structure. One row per station. */

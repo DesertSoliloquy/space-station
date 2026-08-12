@@ -1,6 +1,7 @@
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { SaveGame, StationLogCategory } from '../types';
 import { DOT_GRADIENT_COLORS, EMPTY_DOT_COLOR } from '../engine/stationNews';
+import { FIDGEWICK_IMAGES } from './fidgewickArt';
 
 interface StationNewsScreenProps {
   visible: boolean;
@@ -24,6 +25,7 @@ const CATEGORY_LABELS: Record<StationLogCategory, string> = {
   'suite-vacancy': 'Suite Vacancy',
   'suite-re-rental': 'Suite Re-Rental',
   'faction-event': 'Faction',
+  fidgewick: 'Fidgewick',
 };
 
 // space-station-phase7a-newspaper.md: a Station News / Log screen showing
@@ -88,6 +90,9 @@ export default function StationNewsScreen({ visible, save, onClose }: StationNew
                     <Text style={styles.cardDate}>{entry.date}</Text>
                   </View>
                   <Text style={styles.cardTitle}>{entry.headline}</Text>
+                  {entry.imageId ? (
+                    <Image source={FIDGEWICK_IMAGES[entry.imageId]} style={styles.cardImage} resizeMode="cover" />
+                  ) : null}
                   <Text style={styles.cardBody}>{entry.body}</Text>
                 </View>
               ))
@@ -200,6 +205,12 @@ const styles = StyleSheet.create({
     color: '#cfe8ff',
     fontSize: 13,
     lineHeight: 18,
+  },
+  cardImage: {
+    width: '100%',
+    height: 150,
+    borderRadius: 6,
+    marginBottom: 6,
   },
   dotRow: {
     flexDirection: 'row',

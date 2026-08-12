@@ -254,6 +254,7 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
       currentDate: nextDate,
       treasury: nextTreasury,
       towelReviewStoryFired: save.station.towelReviewStoryFired || news.towelStoryFired,
+      fidgewickToxicDiscoveryFired: save.station.fidgewickToxicDiscoveryFired || news.fidgewickToxicDiscoveryFired,
     },
     gameClock: {
       ...save.gameClock,

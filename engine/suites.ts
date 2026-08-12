@@ -129,6 +129,7 @@ export function advanceSuiteOccupancy(suites: OrbitalSuite[], nextDate: string):
         headline: 'Director of Visitor Experience',
         body: `Orbital Suite ${suite.suiteNumber} has gone vacant — the guest's stay has ended.`,
         relatedEntityId: suite.id,
+        imageId: null,
       });
       return { ...suite, occupied: false, weeksRemaining: null, weeksUntilReRentalRoll: rollVacancyWaitWeeks() };
     }
@@ -144,6 +145,7 @@ export function advanceSuiteOccupancy(suites: OrbitalSuite[], nextDate: string):
         headline: 'Director of Visitor Experience',
         body: `Orbital Suite ${suite.suiteNumber} has a new guest — occupancy resumes this week.`,
         relatedEntityId: suite.id,
+        imageId: null,
       });
       return { ...suite, occupied: true, weeksRemaining: rollGuestStayWeeks(), weeksUntilReRentalRoll: null };
     }

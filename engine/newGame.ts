@@ -257,6 +257,7 @@ export function createNewGame(options: NewGameOptions): SaveGame {
       orbitalPeriod: 92.5, // minutes, roughly matching 400km LEO
       orbitalDecayRate: 0.001,
       towelReviewStoryFired: false,
+      fidgewickToxicDiscoveryFired: false,
     },
     spindle: {
       id: generateId(),

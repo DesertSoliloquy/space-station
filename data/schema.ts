@@ -27,7 +27,8 @@ export const SCHEMA_STATEMENTS: string[] = [
     orbital_altitude REAL NOT NULL,
     orbital_period REAL NOT NULL,
     orbital_decay_rate REAL NOT NULL,
-    towel_review_story_fired INTEGER NOT NULL DEFAULT 0
+    towel_review_story_fired INTEGER NOT NULL DEFAULT 0,
+    fidgewick_toxic_discovery_fired INTEGER NOT NULL DEFAULT 0
   )`,
 
   `CREATE TABLE IF NOT EXISTS spindle (
@@ -207,7 +208,8 @@ export const SCHEMA_STATEMENTS: string[] = [
     category TEXT NOT NULL DEFAULT 'mining',
     headline TEXT NOT NULL,
     body TEXT NOT NULL,
-    related_entity_id TEXT
+    related_entity_id TEXT,
+    image_id TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS idx_station_log_date ON station_log(date)`,
 

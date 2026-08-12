@@ -218,6 +218,7 @@ export function resolveMiningInterferenceEarly(save: SaveGame, incidentId: strin
     headline: 'Belt claim dispute resolved',
     body: 'A diplomatic payment has resolved the Martian belt claim dispute early — asteroid-belt mining has resumed at full capacity.',
     relatedEntityId: incidentId,
+    imageId: null,
   };
   return {
     ...save,
@@ -299,6 +300,7 @@ export function rollMiningCraftSeizure(save: SaveGame, nextDate: string): Seizur
     headline: 'Martian Colonial Authority seizes mining craft',
     body: `The Martian Colonial Authority has seized ${craftLost} unmanned mining transport${craftLost > 1 ? 's' : ''} over a disputed belt claim. Expect a mining slowdown of roughly ${YIELD_REDUCTION_PERCENT}% while the station operates more cautiously for the next ${cautionPeriodWeeks} weeks.`,
     relatedEntityId: incident.id,
+    imageId: null,
   };
   const followup: PendingLogFollowup = {
     id: generateId(),
@@ -342,6 +344,7 @@ export function advanceMiningIncidents(incidents: MiningIncident[], nextDate: st
         headline: 'Asteroid-belt mining resumes at full capacity',
         body: "The Martian Colonial Authority's belt claim dispute has run its course — asteroid-belt mining has resumed at full capacity.",
         relatedEntityId: inc.id,
+        imageId: null,
       });
     }
     return { ...inc, resolvedDate: nextDate };

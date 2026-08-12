@@ -9,6 +9,7 @@
 import type {
   SaveGame,
   StationLogEntry,
+  StationLogImageId,
   PendingLogFollowup,
   StationLogCategory,
   TouristReview,
@@ -41,6 +42,10 @@ import {
   CELEBRITY_LAST_NAMES,
   CELEBRITY_PROFESSIONS_BY_SUITE,
   GENERAL_TOURIST_REVIEW_FRAGMENTS,
+  BEAR_LOCATIONS,
+  FIDGEWICK_POCKET_PICKING_ITEMS,
+  FIDGEWICK_TOXIC_DISCOVERY_TEXT,
+  buildFidgewickShowerIncidentText,
 } from './stationNewsContent';
 
 function pick<T>(pool: T[]): T {
@@ -56,9 +61,10 @@ function makeLogEntry(
   category: StationLogCategory,
   headline: string,
   body: string,
-  relatedEntityId: string | null = null
+  relatedEntityId: string | null = null,
+  imageId: StationLogEntry['imageId'] = null
 ): StationLogEntry {
-  return { id: generateId(), date, category, headline, body, relatedEntityId };
+  return { id: generateId(), date, category, headline, body, relatedEntityId, imageId };
 }
 
 // space-station-content-design.md 5.10 — the 8-value filled gradient,
@@ -99,6 +105,22 @@ const GENERAL_TOURIST_REVIEW_CHANCE = 0.08;
 // occupied — see module comment.
 const TOWEL_STORY_CHANCE_PER_ELIGIBLE_TICK = 0.0001;
 
+// space-station-phase7a-addendum-fidgewick.md — "low-to-moderate
+// probability per tick, similar cadence to [bear sightings and the
+// parrot]" (those roll at 0.03/0.03/0.06). The toxic-discovery beat is a
+// single narrative moment (station.fidgewickToxicDiscoveryFired), so it
+// uses the same very-low per-tick chance as the towel story rather than
+// a moderate one. The shower incident is gated on an unoccupied owned
+// suite existing, so its chance can afford to sit closer to the other
+// recurring templates.
+const FIDGEWICK_POCKET_PICKING_CHANCE = 0.04;
+const FIDGEWICK_TOXIC_DISCOVERY_CHANCE_PER_ELIGIBLE_TICK = 0.0001;
+const FIDGEWICK_SHOWER_INCIDENT_CHANCE = 0.03;
+
+function pickFidgewickSightingImage(): StationLogImageId {
+  return Math.random() < 0.5 ? 'fidgewick-1' : 'fidgewick-3';
+}
+
 export interface StationNewsTickResult {
   logEntries: StationLogEntry[];
   newPendingFollowups: PendingLogFollowup[];
@@ -106,6 +128,7 @@ export interface StationNewsTickResult {
   touristReviews: TouristReview[];
   towelStoryFired: boolean;
   vacatedSuiteId: string | null;
+  fidgewickToxicDiscoveryFired: boolean;
 }
 
 export function generateStationNewsForTick(save: SaveGame, nextDate: string): StationNewsTickResult {
@@ -114,6 +137,7 @@ export function generateStationNewsForTick(save: SaveGame, nextDate: string): St
   const touristReviews: TouristReview[] = [];
   let towelStoryFired = false;
   let vacatedSuiteId: string | null = null;
+  let fidgewickToxicDiscoveryFired = false;
 
   // --- Crew morale events (5.3) ---
   if (rollChance(CREW_MORALE_CHANCE)) {
@@ -215,6 +239,53 @@ export function generateStationNewsForTick(save: SaveGame, nextDate: string): St
     logEntries.push(makeLogEntry(nextDate, 'parrot', 'Overheard on the entertainment ring', `A parrot was overheard saying: "${line}"`));
   }
 
+  // --- Fidgewick: pocket-picking (space-station-phase7a-addendum-fidgewick.md) ---
+  // Established station resident from turn one, not a Phase 8 discovery —
+  // caught making off with a named crew member's item near a named location.
+  if (save.crewLeaders.length > 0 && rollChance(FIDGEWICK_POCKET_PICKING_CHANCE)) {
+    const crewMember = pick(save.crewLeaders);
+    const item = pick(FIDGEWICK_POCKET_PICKING_ITEMS);
+    const location = pick(BEAR_LOCATIONS);
+    logEntries.push(
+      makeLogEntry(
+        nextDate,
+        'fidgewick',
+        'Fidgewick strikes again',
+        `Fidgewick was spotted making off with ${item} belonging to ${crewMember.name}, last seen near ${location}.`,
+        null,
+        pickFidgewickSightingImage()
+      )
+    );
+  }
+
+  // --- Fidgewick: "discovered toxic to humans" (addendum) — fires at most once per game ---
+  if (
+    !save.station.fidgewickToxicDiscoveryFired &&
+    rollChance(FIDGEWICK_TOXIC_DISCOVERY_CHANCE_PER_ELIGIBLE_TICK)
+  ) {
+    logEntries.push(
+      makeLogEntry(nextDate, 'fidgewick', 'Medical notice: Fidgewick', FIDGEWICK_TOXIC_DISCOVERY_TEXT, null, 'fidgewick-1')
+    );
+    fidgewickToxicDiscoveryFired = true;
+  }
+
+  // --- Fidgewick: guest-suite shower incident (addendum) — plausible when a
+  // suite is sitting vacant, per the suite re-rental addendum's vacancy state ---
+  const vacantSuites = save.orbitalSuites.filter((s) => !s.occupied);
+  if (vacantSuites.length > 0 && rollChance(FIDGEWICK_SHOWER_INCIDENT_CHANCE)) {
+    const suite = pick(vacantSuites);
+    logEntries.push(
+      makeLogEntry(
+        nextDate,
+        'fidgewick',
+        'Housekeeping notice',
+        buildFidgewickShowerIncidentText(suite.suiteNumber),
+        suite.id,
+        'fidgewick-2'
+      )
+    );
+  }
+
   // --- Guest reviews: occupied orbital suites (5.10) ---
   const occupiedSuites = save.orbitalSuites.filter((s) => s.occupied);
   for (const suite of occupiedSuites) {
@@ -279,7 +350,15 @@ export function generateStationNewsForTick(save: SaveGame, nextDate: string): St
     publishedFollowupIds.push(followup.id);
   }
 
-  return { logEntries, newPendingFollowups, publishedFollowupIds, touristReviews, towelStoryFired, vacatedSuiteId };
+  return {
+    logEntries,
+    newPendingFollowups,
+    publishedFollowupIds,
+    touristReviews,
+    towelStoryFired,
+    vacatedSuiteId,
+    fidgewickToxicDiscoveryFired,
+  };
 }
 
 function generateWinnerName(): string {
