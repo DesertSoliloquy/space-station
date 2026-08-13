@@ -43,6 +43,7 @@ import {
   advanceRefugeeGroups,
 } from './factionEvents';
 import { rollPatentDiscovery, computeWeeklyPatentRoyalty, applyResearchInterference, RESEARCH_INTERFERENCE_DELAY_WEEKS } from './patents';
+import { computeWeeklyAlienResearchIncome, rollAlienNaturalLoss, getAlienSpecies } from './alienSpecies';
 import type { MorningMeetingTask, StationLogEntry, MiningIncident, StationEvent } from '../types';
 
 export function runWeeklyTick(save: SaveGame): SaveGame {
@@ -142,6 +143,27 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
   }
   const patentRoyaltyIncome = computeWeeklyPatentRoyalty(save.patents, nextDate);
 
+  // space-station-phase8-prospecting-aliens.md — "losing the creature (any
+  // natural/accidental cause) ends the income" is the only way an alive
+  // discovery ever stops earning; there is no player action that can do
+  // this, per the hard no-vivisection rule.
+  const alienLoss = rollAlienNaturalLoss(save.alienDiscoveries, nextDate);
+  const alienDiscoveries = alienLoss.discoveries;
+  const alienLossLogEntries: StationLogEntry[] = alienLoss.lost.map((d) => {
+    const species = getAlienSpecies(d.speciesId);
+    const name = species?.commonName ?? 'the discovered species';
+    return {
+      id: generateId(),
+      date: nextDate,
+      category: 'alien-discovery',
+      headline: `${name}: lost`,
+      body: `${name} was found dead of natural causes this week. The research income it generated has ended.`,
+      relatedEntityId: null,
+      imageId: null,
+    };
+  });
+  const alienResearchIncome = computeWeeklyAlienResearchIncome(save.alienDiscoveries);
+
   const neighborFailure = save.events.some((e) => e.category === 'distress-call' && !e.resolved)
     ? null
     : rollNeighborStationFailure(nextDate);
@@ -220,6 +242,16 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
       ringId: null,
     });
   }
+  if (alienResearchIncome > 0) {
+    ledgerEntries.push({
+      id: generateId(),
+      date: nextDate,
+      category: 'alien-research-income',
+      amount: alienResearchIncome,
+      direction: 'income',
+      ringId: null,
+    });
+  }
 
   let payroll = 0;
   if (isPayday(save.station.foundedDate, nextDate)) {
@@ -245,6 +277,7 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     suiteRentalIncome +
     patentRoyaltyIncome +
     refugeeTick.reimbursementIncome +
+    alienResearchIncome +
     miningTick.treasuryDelta;
 
   return {
@@ -271,6 +304,7 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     patents,
     events,
     refugeeGroups: refugeeTick.refugeeGroups,
+    alienDiscoveries,
     budgetLedger: [...save.budgetLedger, ...ledgerEntries],
     stationLog: [
       ...save.stationLog,
@@ -278,6 +312,7 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
       ...suiteOccupancyTick.logEntries,
       ...news.logEntries,
       ...factionLogEntries,
+      ...alienLossLogEntries,
     ],
     touristReviews: [...save.touristReviews, ...news.touristReviews],
     pendingLogFollowups: pendingFollowupsWithFaction,

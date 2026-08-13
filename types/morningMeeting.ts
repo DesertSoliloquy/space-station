@@ -15,7 +15,15 @@ export type MorningMeetingTaskSource =
   | 'belter-friction'
   | 'martian-mining-interference'
   | 'martian-research-interference'
-  | 'science-patent';
+  | 'science-patent'
+  // space-station-phase8-prospecting-aliens.md — the three grubstake
+  // outcomes explicitly framed as an either/or choice ("never both"),
+  // reusing the existing approve/reject task queue instead of a bespoke
+  // choice UI: approving is always the "keep the find" branch, rejecting
+  // is always the "take the payout" branch.
+  | 'prospecting-finders-keepers'
+  | 'prospecting-bottled-voices'
+  | 'prospecting-foundling';
 
 // space-station-content-design.md section 1.3 / space-station-phase5-crew.md:
 // staff bring tasks with a cost/timeframe for the Station Director to

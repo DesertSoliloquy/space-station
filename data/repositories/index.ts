@@ -20,3 +20,4 @@ export * from './morningMeetingTaskRepo';
 export * from './orbitalSuiteRepo';
 export * from './patentRepo';
 export * from './refugeeGroupRepo';
+export * from './alienDiscoveryRepo';

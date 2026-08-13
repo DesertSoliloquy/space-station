@@ -2,6 +2,9 @@ import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'rea
 import type { SaveGame, StationLogCategory } from '../types';
 import { DOT_GRADIENT_COLORS, EMPTY_DOT_COLOR } from '../engine/stationNews';
 import { FIDGEWICK_IMAGES } from './fidgewickArt';
+import { ALIEN_IMAGES } from './alienArt';
+
+const STATION_LOG_IMAGES = { ...FIDGEWICK_IMAGES, ...ALIEN_IMAGES };
 
 interface StationNewsScreenProps {
   visible: boolean;
@@ -26,6 +29,8 @@ const CATEGORY_LABELS: Record<StationLogCategory, string> = {
   'suite-re-rental': 'Suite Re-Rental',
   'faction-event': 'Faction',
   fidgewick: 'Fidgewick',
+  prospecting: 'Prospecting',
+  'alien-discovery': 'Alien Discovery',
 };
 
 // space-station-phase7a-newspaper.md: a Station News / Log screen showing
@@ -91,7 +96,7 @@ export default function StationNewsScreen({ visible, save, onClose }: StationNew
                   </View>
                   <Text style={styles.cardTitle}>{entry.headline}</Text>
                   {entry.imageId ? (
-                    <Image source={FIDGEWICK_IMAGES[entry.imageId]} style={styles.cardImage} resizeMode="cover" />
+                    <Image source={STATION_LOG_IMAGES[entry.imageId]} style={styles.cardImage} resizeMode="cover" />
                   ) : null}
                   <Text style={styles.cardBody}>{entry.body}</Text>
                 </View>

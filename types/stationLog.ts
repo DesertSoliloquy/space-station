@@ -21,13 +21,34 @@ export type StationLogCategory =
   | 'suite-vacancy'
   | 'suite-re-rental'
   | 'faction-event'
-  | 'fidgewick';
+  | 'fidgewick'
+  // space-station-phase8-prospecting-aliens.md — the grubstake tier-roll
+  // flavor result (mineral/equipment find, narrative moment, etc.), and the
+  // "new alien species found" moment specifically, kept as its own category
+  // so it reads distinctly from an ordinary prospecting trip.
+  | 'prospecting'
+  | 'alien-discovery';
 
 // space-station-phase7a-addendum-fidgewick.md — a slug into the relevant
 // art module (e.g. app/fidgewickArt.ts) identifying an illustration to
 // show alongside this entry, for the small set of content that has real
 // finished art. Null for the vast majority of entries, which are text-only.
-export type StationLogImageId = 'fidgewick-1' | 'fidgewick-2' | 'fidgewick-3';
+// space-station-phase8-prospecting-aliens.md adds the 10 alien-species ids
+// (app/alienArt.ts), keyed by the same '01'-'10' ids as engine/alienSpecies.ts.
+export type StationLogImageId =
+  | 'fidgewick-1'
+  | 'fidgewick-2'
+  | 'fidgewick-3'
+  | 'alien-01'
+  | 'alien-02'
+  | 'alien-03'
+  | 'alien-04'
+  | 'alien-05'
+  | 'alien-06'
+  | 'alien-07'
+  | 'alien-08'
+  | 'alien-09'
+  | 'alien-10';
 
 export interface StationLogEntry {
   id: string;

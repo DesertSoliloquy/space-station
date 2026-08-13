@@ -291,6 +291,7 @@ export function createNewGame(options: NewGameOptions): SaveGame {
     pendingLogFollowups: [],
     patents: [],
     refugeeGroups: [],
+    alienDiscoveries: [],
     gameClock: {
       id: generateId(),
       realMinutesPerGameWeek: 20,

@@ -287,4 +287,13 @@ export const SCHEMA_STATEMENTS: string[] = [
     reimbursement_weeks_remaining INTEGER NOT NULL,
     crew_joined_so_far INTEGER NOT NULL
   )`,
+
+  `CREATE TABLE IF NOT EXISTS alien_discoveries (
+    id TEXT PRIMARY KEY,
+    species_id TEXT NOT NULL,
+    discovered_date TEXT NOT NULL,
+    alive INTEGER NOT NULL DEFAULT 1,
+    lost_date TEXT,
+    weekly_research_income REAL NOT NULL
+  )`,
 ];

@@ -4,6 +4,7 @@ import { EQUIPMENT_CATALOG, AI_LOGISTICS_TIERS, type EquipmentCatalogEntry, type
 import { EQUIPMENT_IMAGES, AI_LOGISTICS_IMAGE } from './equipmentArt';
 import { SUITE_IMAGES } from './suiteArt';
 import { ALL_SUITE_NUMBERS, SUITE_PURCHASE_COST, SUITE_WEEKLY_MAINTENANCE, SUITE_WEEKLY_RENTAL_RATE } from '../engine/suites';
+import { GRUBSTAKE_TIERS, type GrubstakeTier } from '../engine/prospecting';
 import { useGameStore } from '../store/gameStore';
 import type { SqlDatabase } from '../data/sqlite/types';
 import type { OrbitalSuite, SuiteNumber } from '../types';
@@ -55,6 +56,7 @@ export default function PurchaseScreen({ visible, db, treasury, orbitalSuites, o
   const buyEquipment = useGameStore((s) => s.buyEquipment);
   const buyAiLogistics = useGameStore((s) => s.buyAiLogistics);
   const buySuite = useGameStore((s) => s.buySuite);
+  const grubstakeProspector = useGameStore((s) => s.grubstakeProspector);
 
   const handleBuy = async (slug: string, variantIndex: number, quantity: number) => {
     const error = await buyEquipment(db, slug, variantIndex, quantity);
@@ -69,6 +71,11 @@ export default function PurchaseScreen({ visible, db, treasury, orbitalSuites, o
   const handleBuySuite = async (suiteNumber: SuiteNumber) => {
     const error = await buySuite(db, suiteNumber);
     if (error) Alert.alert('Cannot buy', error);
+  };
+
+  const handleGrubstake = async (tier: GrubstakeTier) => {
+    const error = await grubstakeProspector(db, tier);
+    if (error) Alert.alert('Cannot grubstake', error);
   };
 
   return (
@@ -90,6 +97,10 @@ export default function PurchaseScreen({ visible, db, treasury, orbitalSuites, o
                 onBuy={handleBuySuite}
               />
             ))}
+          </View>
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Prospecting</Text>
+            <ProspectingCard treasury={treasury} onGrubstake={handleGrubstake} />
           </View>
           {CATEGORY_ORDER.map((category) => {
             const items = EQUIPMENT_CATALOG.filter((e) => e.category === category);
@@ -196,6 +207,42 @@ function AiLogisticsCard({
             >
               <Text style={styles.buyButtonText}>{tier.weeks} wk</Text>
               <Text style={styles.tierPrice}>${tier.price.toLocaleString()}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+// space-station-phase8-prospecting-aliens.md — "Grubstake a prospector,
+// send them to the outer edge of the solar system, and see what comes
+// back." Resolves immediately on purchase (unlike other purchases, this
+// one produces a Station News entry right away — see engine/prospecting.ts).
+function ProspectingCard({
+  treasury,
+  onGrubstake,
+}: {
+  treasury: number;
+  onGrubstake: (tier: GrubstakeTier) => void;
+}) {
+  const tiers = Object.values(GRUBSTAKE_TIERS);
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardLabel}>Grubstake a Prospector</Text>
+      <Text style={styles.suiteDescription}>Most trips find nothing. A few become news. One, maybe, becomes legend.</Text>
+      <View style={styles.tierRow}>
+        {tiers.map((info) => {
+          const affordable = treasury >= info.cost;
+          return (
+            <Pressable
+              key={info.tier}
+              disabled={!affordable}
+              style={[styles.tierButton, !affordable && styles.buyButtonDisabled]}
+              onPress={() => onGrubstake(info.tier)}
+            >
+              <Text style={styles.buyButtonText}>{info.label}</Text>
+              <Text style={styles.tierPrice}>${info.cost.toLocaleString()}</Text>
             </Pressable>
           );
         })}

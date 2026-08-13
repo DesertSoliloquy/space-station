@@ -33,7 +33,8 @@
     "verify:phase6b": "tsc -p tsconfig.verify.json && node dist-verify/scripts/verify-phase6b.js",
     "verify:phase6a-suites": "tsc -p tsconfig.verify.json && node dist-verify/scripts/verify-phase6a-suites.js",
     "verify:phase7a": "tsc -p tsconfig.verify.json && node dist-verify/scripts/verify-phase7a.js",
-    "verify:phase7b": "tsc -p tsconfig.verify.json && node dist-verify/scripts/verify-phase7b.js"
+    "verify:phase7b": "tsc -p tsconfig.verify.json && node dist-verify/scripts/verify-phase7b.js",
+    "verify:phase8": "tsc -p tsconfig.verify.json && node dist-verify/scripts/verify-phase8.js"
   },
   "private": true
 }
