@@ -69,7 +69,17 @@ Notes:
 
 ---
 
-## 6. Alien pets
+## 6. Alien pets — RETIRED, superseded by Section 7
+
+**This entire section is retired.** It was an earlier concept, dropped
+because Midjourney couldn't render these pets convincingly in active/
+dynamic scenes (doing their quirks, interacting with crew) — the same
+class of rendering problem that shaped several other decisions in this
+project. Section 7's discovery roster replaced it. Left in place below
+for history, but don't build against it — the mechanical notes that
+carry forward (no-vivisection hard rule, ongoing research income while
+alive, customs/bureaucracy waived) are restated in Section 7, which is
+the actual current spec.
 
 A prospector occasionally comes home with more than cargo. Roughly dog-level
 intelligence, several distinct species, each with its own quirks. They roam the
@@ -111,3 +121,46 @@ for these — they're a discovery, not a bureaucratic simulation.
 - Watch for it defaulting to "cute plush toy" or "Pixar mascot" style if the prompt
   leans too hard on "pet" — may need to counter-balance with "alien," "unfamiliar
   anatomy," "not mammalian" explicitly in the prompt.
+
+---
+
+## 7. Alien species discovery roster (science-journal system) — the current spec
+
+**Resolved:** Section 6 above was an earlier concept, retired in favor
+of this roster — not two parallel systems. Everything discoverable
+uses this section's mechanics.
+
+10 finalized species, each with landscape + square art already done
+(`NN_aliens_landscape.webp` / `NN_aliens_square.webp`, per
+`space-station-image-naming-convention.md`). Discovery is per-save (a
+simple discovered boolean per species) with weighting by clade — no
+fixed publish order, no story sequence.
+
+### Carried forward from the retired Section 6
+- **No vivisection, ever** — X-ray, imaging, and behavioral study only.
+  Hard rule, not a balance lever.
+- Ongoing research income accrues slowly while a discovered species is
+  alive on-station — a standing small income line tied to "papers
+  published on [species]," not a one-time payout. Losing the
+  creature (any natural/accidental cause) ends the income.
+- Customs, immigration, agriculture, and hazardous-species checks are
+  waived entirely — this is a discovery mechanic, not a bureaucracy
+  simulation.
+
+### Clades (species relatedness, for weighting/flavor purposes)
+
+| Clade | Species IDs |
+|---|---|
+| A | 01, 02, 07 |
+| B | 16, 19 |
+| C | 10, 12 |
+| Singletons | 03, 04, 11, 15 — 03 is the replacement species (the clawed, flower-headed creature that replaced the original pale lace-veined shell), confirmed standalone with no known relatives |
+
+### Journal framing
+
+Discovery entries use an in-universe "recently aquatic" framing —
+species descriptions note something like "moved to land roughly N
+million years ago," varying N per species, giving even the stranger
+
+designs a consistent pseudo-evolutionary voice rather than reading as
+a random creature dump.
