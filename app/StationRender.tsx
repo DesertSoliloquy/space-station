@@ -3,10 +3,10 @@ import Svg, { ClipPath, Ellipse, Image as SvgImage, Rect, Defs, G } from 'react-
 import type { Ring, RingType } from '../types';
 import { MANDATORY_RING_SLOTS } from '../types';
 import { RING_ART } from './ringArt';
+import { LANDSCAPE_IMAGE_ASPECT_RATIO } from './imageAspectRatio';
 
 const ALL_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8];
 const MANDATORY_SLOTS = new Set(Object.values(MANDATORY_RING_SLOTS) as number[]);
-const THUMB_HEIGHT = 110;
 
 interface StationRenderProps {
   rings: Ring[];
@@ -23,6 +23,7 @@ interface StationRenderProps {
 export default function StationRender({ rings, onTapEmptySlot, onTapRing }: StationRenderProps) {
   const { width } = useWindowDimensions();
   const cardWidth = Math.min(width - 40, 520);
+  const cardHeight = cardWidth / LANDSCAPE_IMAGE_ASPECT_RATIO;
 
   return (
     <View style={styles.spindleColumn}>
@@ -33,9 +34,9 @@ export default function StationRender({ rings, onTapEmptySlot, onTapRing }: Stat
           <View key={slot} style={styles.slotRow}>
             <View style={styles.spindleDot} />
             {ring ? (
-              <RingThumb ring={ring} width={cardWidth} onPress={() => onTapRing(ring)} />
+              <RingThumb ring={ring} width={cardWidth} height={cardHeight} onPress={() => onTapRing(ring)} />
             ) : (
-              <EmptySlot slotIndex={slot} width={cardWidth} onPress={() => onTapEmptySlot(slot)} />
+              <EmptySlot slotIndex={slot} width={cardWidth} height={cardHeight} onPress={() => onTapEmptySlot(slot)} />
             )}
           </View>
         );
@@ -44,42 +45,62 @@ export default function StationRender({ rings, onTapEmptySlot, onTapRing }: Stat
   );
 }
 
-function EmptySlot({ slotIndex, width, onPress }: { slotIndex: number; width: number; onPress: () => void }) {
+function EmptySlot({
+  slotIndex,
+  width,
+  height,
+  onPress,
+}: {
+  slotIndex: number;
+  width: number;
+  height: number;
+  onPress: () => void;
+}) {
   return (
-    <Pressable style={[styles.emptySlot, { width, height: THUMB_HEIGHT }]} onPress={onPress}>
+    <Pressable style={[styles.emptySlot, { width, height }]} onPress={onPress}>
       <Text style={styles.emptySlotText}>Slot {slotIndex} — Empty</Text>
       <Text style={styles.emptySlotSubtext}>Tap to build</Text>
     </Pressable>
   );
 }
 
-function RingThumb({ ring, width, onPress }: { ring: Ring; width: number; onPress: () => void }) {
+function RingThumb({
+  ring,
+  width,
+  height,
+  onPress,
+}: {
+  ring: Ring;
+  width: number;
+  height: number;
+  onPress: () => void;
+}) {
   const art = RING_ART[ring.type as RingType].landscape;
   const progress = ring.status === 'active' ? 100 : ring.constructionProgressPercent;
   // Reveal via a circle grown from the image center, radius scaled to the
   // rect's half-diagonal so it fully covers the corners at 100% — an
   // approximation of the elliptical-arc reveal described in the data model
   // doc, since no per-image alpha/vector silhouette exists to trace exactly.
-  const halfDiagonal = Math.sqrt((width / 2) ** 2 + (THUMB_HEIGHT / 2) ** 2);
+  const halfDiagonal = Math.sqrt((width / 2) ** 2 + (height / 2) ** 2);
   const revealRadius = (progress / 100) * halfDiagonal;
   const clipId = `reveal-${ring.id}`;
 
   return (
-    <Pressable onPress={onPress} style={{ width, height: THUMB_HEIGHT }}>
-      <Svg width={width} height={THUMB_HEIGHT}>
+    <Pressable onPress={onPress} style={{ width, height }}>
+      <Svg width={width} height={height}>
         <Defs>
           <ClipPath id={clipId}>
-            <Ellipse cx={width / 2} cy={THUMB_HEIGHT / 2} rx={revealRadius} ry={revealRadius} />
+            <Ellipse cx={width / 2} cy={height / 2} rx={revealRadius} ry={revealRadius} />
           </ClipPath>
         </Defs>
         {/* Unbuilt layer: dimmed + darkened stand-in for "desaturated". */}
-        <SvgImage href={art} x={0} y={0} width={width} height={THUMB_HEIGHT} opacity={0.3} preserveAspectRatio="xMidYMid slice" />
-        <Rect x={0} y={0} width={width} height={THUMB_HEIGHT} fill="#000" opacity={0.35} />
+        <SvgImage href={art} x={0} y={0} width={width} height={height} opacity={0.3} preserveAspectRatio="xMidYMid slice" />
+        <Rect x={0} y={0} width={width} height={height} fill="#000" opacity={0.35} />
         {/* Built layer: full color, revealed by the growing clip circle. Clipping
             a wrapping <G> rather than the <Image> directly, since clipPath applied
             straight to an Image shape is unreliable in react-native-svg. */}
         <G clipPath={`url(#${clipId})`}>
-          <SvgImage href={art} x={0} y={0} width={width} height={THUMB_HEIGHT} preserveAspectRatio="xMidYMid slice" />
+          <SvgImage href={art} x={0} y={0} width={width} height={height} preserveAspectRatio="xMidYMid slice" />
         </G>
       </Svg>
       <View style={styles.thumbLabel}>

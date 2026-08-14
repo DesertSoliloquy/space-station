@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { EQUIPMENT_CATALOG, AI_LOGISTICS_TIERS, type EquipmentCatalogEntry, type PurchaseCategory } from '../engine/equipmentCatalog';
 import { EQUIPMENT_IMAGES, AI_LOGISTICS_IMAGE } from './equipmentArt';
 import { SUITE_IMAGES } from './suiteArt';
 import { ALL_SUITE_NUMBERS, SUITE_PURCHASE_COST, SUITE_WEEKLY_MAINTENANCE, SUITE_WEEKLY_RENTAL_RATE } from '../engine/suites';
 import { GRUBSTAKE_TIERS, type GrubstakeTier } from '../engine/prospecting';
+import { LANDSCAPE_IMAGE_ASPECT_RATIO } from './imageAspectRatio';
 import { useGameStore } from '../store/gameStore';
 import type { SqlDatabase } from '../data/sqlite/types';
 import type { OrbitalSuite, SuiteNumber } from '../types';
@@ -126,6 +127,42 @@ export default function PurchaseScreen({ visible, db, treasury, orbitalSuites, o
   );
 }
 
+// Full-aspect-ratio zoomed view — the "set" thumb strip only ever shows
+// small 90x60 selectable thumbnails, so this is the only place a player
+// can actually see one of those images at real size. Explicit numeric
+// width/height (not a CSS `aspectRatio` style) — aspectRatio on an <Image>
+// inside a transparent Modal's flex:1 root didn't get bounded correctly
+// and rendered the image oversized, bleeding off-screen. Same "compute
+// literal pixel dimensions" approach as app/StationRender.tsx's SVG ring
+// reveal, for the same reason: flexbox-relative sizing isn't reliable
+// here, but plain arithmetic from useWindowDimensions is.
+//
+// Sized to fit inside BOTH the window's width and height, not width alone
+// — filling the full window width and deriving height from the aspect
+// ratio works in portrait (tall screen, height to spare), but in
+// landscape the window is wide and short, so a width-only height
+// calculation overflows well past the actual screen height.
+function ImageZoomModal({ source, onClose }: { source: number | null; onClose: () => void }) {
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const widthConstrainedHeight = windowWidth / LANDSCAPE_IMAGE_ASPECT_RATIO;
+  const fitsWithinWindowHeight = widthConstrainedHeight <= windowHeight;
+  const imageWidth = fitsWithinWindowHeight ? windowWidth : windowHeight * LANDSCAPE_IMAGE_ASPECT_RATIO;
+  const imageHeight = fitsWithinWindowHeight ? widthConstrainedHeight : windowHeight;
+
+  return (
+    <Modal visible={source !== null} animationType="fade" transparent onRequestClose={onClose}>
+      <View style={styles.zoomOverlay}>
+        <Pressable style={styles.zoomBackButton} onPress={onClose}>
+          <Text style={styles.zoomBackButtonText}>‹ Back</Text>
+        </Pressable>
+        {source !== null && (
+          <Image source={source} style={{ width: imageWidth, height: imageHeight, alignSelf: 'center' }} resizeMode="contain" />
+        )}
+      </View>
+    </Modal>
+  );
+}
+
 function EquipmentCard({
   entry,
   treasury,
@@ -139,6 +176,7 @@ function EquipmentCard({
   const [randomVariant] = useState(() => Math.floor(Math.random() * images.length));
   const [selectedVariant, setSelectedVariant] = useState(entry.displayMode === 'set' ? 0 : randomVariant);
   const [quantity, setQuantity] = useState(1);
+  const [zoomedImage, setZoomedImage] = useState<number | null>(null);
 
   const totalCost = entry.unitPrice * quantity;
   const affordable = treasury >= totalCost;
@@ -149,7 +187,13 @@ function EquipmentCard({
       {entry.displayMode === 'set' ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.variantRow}>
           {images.map((image, i) => (
-            <Pressable key={i} onPress={() => setSelectedVariant(i)}>
+            <Pressable
+              key={i}
+              onPress={() => {
+                setSelectedVariant(i);
+                setZoomedImage(image);
+              }}
+            >
               <Image
                 source={image}
                 style={[styles.thumb, i === selectedVariant && styles.thumbSelected]}
@@ -159,8 +203,11 @@ function EquipmentCard({
           ))}
         </ScrollView>
       ) : (
-        <Image source={images[selectedVariant]} style={styles.thumbLarge} resizeMode="cover" />
+        <Pressable onPress={() => setZoomedImage(images[selectedVariant])}>
+          <Image source={images[selectedVariant]} style={styles.thumbLarge} resizeMode="contain" />
+        </Pressable>
       )}
+      <ImageZoomModal source={zoomedImage} onClose={() => setZoomedImage(null)} />
       <Text style={styles.cardPrice}>${entry.unitPrice.toLocaleString()} each</Text>
       <View style={styles.buyRow}>
         <View style={styles.stepper}>
@@ -191,10 +238,15 @@ function AiLogisticsCard({
   treasury: number;
   onBuy: (weeks: 1 | 4 | 12) => void;
 }) {
+  const [zoomedImage, setZoomedImage] = useState<number | null>(null);
+
   return (
     <View style={styles.card}>
       <Text style={styles.cardLabel}>AI Logistics Contract</Text>
-      <Image source={AI_LOGISTICS_IMAGE} style={styles.thumbLarge} resizeMode="cover" />
+      <Pressable onPress={() => setZoomedImage(AI_LOGISTICS_IMAGE)}>
+        <Image source={AI_LOGISTICS_IMAGE} style={styles.thumbLarge} resizeMode="contain" />
+      </Pressable>
+      <ImageZoomModal source={zoomedImage} onClose={() => setZoomedImage(null)} />
       <View style={styles.tierRow}>
         {AI_LOGISTICS_TIERS.map((tier) => {
           const affordable = treasury >= tier.price;
@@ -267,11 +319,15 @@ function SuiteCard({
 }) {
   const affordable = treasury >= SUITE_PURCHASE_COST;
   const status = !owned ? 'Not owned' : owned.occupied ? 'Occupied' : 'Vacant';
+  const [zoomedImage, setZoomedImage] = useState<number | null>(null);
 
   return (
     <View style={styles.suiteCard}>
       <Text style={styles.cardLabel}>Orbital Suite {suiteNumber}</Text>
-      <Image source={SUITE_IMAGES[suiteNumber]} style={styles.thumbLarge} resizeMode="cover" />
+      <Pressable onPress={() => setZoomedImage(SUITE_IMAGES[suiteNumber])}>
+        <Image source={SUITE_IMAGES[suiteNumber]} style={styles.thumbLarge} resizeMode="contain" />
+      </Pressable>
+      <ImageZoomModal source={zoomedImage} onClose={() => setZoomedImage(null)} />
       <Text style={styles.suiteDescription}>{SUITE_DESCRIPTIONS[suiteNumber]}</Text>
       <Text style={styles.cardPrice}>
         ${SUITE_WEEKLY_RENTAL_RATE[suiteNumber].toLocaleString()}/week rental — $
@@ -364,6 +420,8 @@ const styles = StyleSheet.create({
   variantRow: {
     marginBottom: 8,
   },
+  // 90x60 already matches LANDSCAPE_IMAGE_ASPECT_RATIO (1.5) — keep it that
+  // way if this ever changes (see app/imageAspectRatio.ts).
   thumb: {
     width: 90,
     height: 60,
@@ -375,11 +433,17 @@ const styles = StyleSheet.create({
   thumbSelected: {
     borderColor: '#4ea8de',
   },
+  // Bounded height + resizeMode="contain" (not "cover"/aspectRatio): a card
+  // thumbnail needs to stay compact and fit on screen without scrolling
+  // through one giant image per card. aspectRatio (full image height) is
+  // reserved for the dedicated full-screen zoom view below — see
+  // ImageZoomModal and the "set" thumb strip's onPress.
   thumbLarge: {
     width: '100%',
-    height: 110,
+    height: 160,
     borderRadius: 6,
     marginBottom: 8,
+    backgroundColor: '#000',
   },
   cardPrice: {
     color: '#cfe8ff',
@@ -455,5 +519,25 @@ const styles = StyleSheet.create({
   closeButtonText: {
     color: '#8a94a6',
     fontSize: 14,
+  },
+  zoomOverlay: {
+    flex: 1,
+    backgroundColor: '#000',
+    justifyContent: 'center',
+  },
+  zoomBackButton: {
+    position: 'absolute',
+    top: 50,
+    left: 20,
+    zIndex: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    backgroundColor: 'rgba(20,26,38,0.85)',
+    borderRadius: 8,
+  },
+  zoomBackButtonText: {
+    color: '#e8f4ff',
+    fontSize: 15,
+    fontWeight: '600',
   },
 });

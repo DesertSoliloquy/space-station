@@ -96,7 +96,7 @@ export default function StationNewsScreen({ visible, save, onClose }: StationNew
                   </View>
                   <Text style={styles.cardTitle}>{entry.headline}</Text>
                   {entry.imageId ? (
-                    <Image source={STATION_LOG_IMAGES[entry.imageId]} style={styles.cardImage} resizeMode="cover" />
+                    <Image source={STATION_LOG_IMAGES[entry.imageId]} style={styles.cardImage} resizeMode="contain" />
                   ) : null}
                   <Text style={styles.cardBody}>{entry.body}</Text>
                 </View>
@@ -211,11 +211,17 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
+  // Bounded height + resizeMode="contain" (not aspectRatio/"cover") — a log
+  // card thumbnail needs to stay compact and fit on screen; growing to the
+  // full image height made cards taller than the viewport. See
+  // app/imageAspectRatio.ts and app/PurchaseScreen.tsx's thumbLarge for the
+  // same tradeoff.
   cardImage: {
     width: '100%',
-    height: 150,
+    height: 160,
     borderRadius: 6,
     marginBottom: 6,
+    backgroundColor: '#000',
   },
   dotRow: {
     flexDirection: 'row',
