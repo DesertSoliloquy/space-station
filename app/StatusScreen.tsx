@@ -8,6 +8,7 @@ import { CREW_ROLE_LABELS } from '../engine/roleLabels';
 import { sortTaskQueue } from '../engine/morningMeeting';
 import { computeBiweeklyPayroll, getTotalCrewCount, isUnionNegotiationActive } from '../engine/payroll';
 import { getInventoryQuantity } from '../engine/inventory';
+import { getTotalTouristsOnStation } from '../engine/tourism';
 import { useGameStore } from '../store/gameStore';
 import type { SqlDatabase } from '../data/sqlite/types';
 import StationRender from './StationRender';
@@ -85,6 +86,13 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
   // shown separately on the Mining Operations screen already.
   const foodWaterOnHand = getInventoryQuantity(save.stationInventory, 'food-water');
   const fuelOnHand = getInventoryQuantity(save.stationInventory, 'fuel-canister');
+
+  // space-station-economics.md section 2 — station-wide tourist count,
+  // summed across every active tourist-arcade ring (there's usually at
+  // most one, but nothing stops building more than one slot with it).
+  const touristArcadeRings = save.rings.filter((r) => r.type === 'tourist-arcade' && r.status === 'active');
+  const touristsOnStation = getTotalTouristsOnStation(save.rings);
+  const touristCapacity = touristArcadeRings.reduce((sum, r) => sum + r.capacityGuests, 0);
 
   // space-station-content-design.md 5.10 "Morning meeting flag" — 0-3 dot
   // reviews from this week's tick surface here as information only, same
@@ -379,6 +387,14 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
         <Pressable style={styles.debugButton} onPress={() => setMiningScreenOpen(true)}>
           <Text style={styles.debugButtonText}>Open Mining Operations</Text>
         </Pressable>
+      </Section>
+
+      <Section title="Tourism">
+        {touristArcadeRings.length === 0 ? (
+          <Text style={styles.easyHint}>No Tourist &amp; Arcade ring built yet.</Text>
+        ) : (
+          <StatField label="Tourists on station" value={`${touristsOnStation} / ${touristCapacity}`} />
+        )}
       </Section>
 
       <Section title="Station News">

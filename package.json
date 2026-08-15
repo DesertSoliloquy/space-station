@@ -36,7 +36,8 @@
     "verify:phase7a": "tsc -p tsconfig.verify.json && node dist-verify/scripts/verify-phase7a.js",
     "verify:phase7b": "tsc -p tsconfig.verify.json && node dist-verify/scripts/verify-phase7b.js",
     "verify:phase8": "tsc -p tsconfig.verify.json && node dist-verify/scripts/verify-phase8.js",
-    "verify:phase9-safety-net": "tsc -p tsconfig.verify.json && node dist-verify/scripts/verify-phase9-safety-net.js"
+    "verify:phase9-safety-net": "tsc -p tsconfig.verify.json && node dist-verify/scripts/verify-phase9-safety-net.js",
+    "verify:phase9-tourism": "tsc -p tsconfig.verify.json && node dist-verify/scripts/verify-phase9-tourism.js"
   },
   "private": true
 }

@@ -36,6 +36,7 @@ export function deriveRingLevels(ringId: string, slotIndex: number, edgeSpeed: n
       ringId,
       radiusFromHub,
       coriolisDeflection: Number((edgeSpeed * (radiusFromHub / baseRadiusMeters) * 0.01).toFixed(3)),
+      guestCount: 0,
     };
   });
 }

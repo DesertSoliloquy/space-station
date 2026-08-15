@@ -27,6 +27,7 @@ import { isPayday, computeBiweeklyPayroll } from './payroll';
 import { generateId } from './id';
 import { advanceMiningFleet, driftMineralMarket } from './mining';
 import { advanceSuiteOccupancy, computeWeeklySuiteMaintenance, computeWeeklySuiteRentalIncome } from './suites';
+import { advanceTourism } from './tourism';
 import { generateStationNewsForTick, applyTowelStoryVacancy } from './stationNews';
 import {
   rollMegacorpHelp,
@@ -52,7 +53,7 @@ const FINANCIAL_WARNING_WEEKS_OF_RUNWAY = 8;
 
 export function runWeeklyTick(save: SaveGame): SaveGame {
   const nextDate = addWeeks(save.station.currentDate, 1);
-  const rings = advanceRingConstruction(save.rings, nextDate);
+  let rings = advanceRingConstruction(save.rings, nextDate);
 
   const previousStatusById = new Map(save.rings.map((r) => [r.id, r.status]));
   const newlyCompletedRings = rings.filter(
@@ -66,6 +67,16 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
   });
 
   const crewLeaders = [...advanceCrewLeaderTenure(save.crewLeaders), ...newLeaders];
+
+  // space-station-economics.md section 2 — tourism occupancy/revenue,
+  // never actually built until now (only the flavor-text reviews existed).
+  // Updates each tourist-arcade ring's per-level guest counts and, from
+  // that, its heat generated/radiated — must run before ringExpense below
+  // reads `rings`, even though ring opex itself doesn't depend on
+  // occupancy, so every downstream use of `rings` sees the current week's
+  // real numbers.
+  const tourismTick = advanceTourism(rings, nextDate);
+  rings = tourismTick.rings;
 
   const ringExpense = computeWeeklyRingOperatingExpense(rings);
   const debtInterest = computeWeeklyDebtInterest(save.station.treasury, save.station.debtInterestRate);
@@ -195,6 +206,7 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
       ringId: null,
     },
     ...miningTick.ledgerEntries,
+    ...tourismTick.ledgerEntries,
   ];
   if (suiteMaintenance > 0) {
     ledgerEntries.push({
@@ -282,7 +294,8 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     patentRoyaltyIncome +
     refugeeTick.reimbursementIncome +
     alienResearchIncome +
-    miningTick.treasuryDelta;
+    miningTick.treasuryDelta +
+    tourismTick.treasuryDelta;
 
   // space-station-phase9-addendum-safety-net.md Part 1 — early warning,
   // informational only (fires every week the condition holds, same

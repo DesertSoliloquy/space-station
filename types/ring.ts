@@ -22,12 +22,17 @@ export type AgricultureRingType =
   | 'glass-landscape'
   | 'glass-hub-spoke';
 
-/** One internal floor/level within a ring, at its own distance from the hub. */
+/** One internal floor/level within a ring, at its own distance from the hub.
+ * Every ring gets exactly 3 (RING_LEVEL_COUNT), matching the tourist-ring
+ * structure in space-station-economics.md section 2 (0.4g/0.7g/1.0g, 200
+ * rooms each) — guestCount is only ever nonzero for a tourist-arcade ring's
+ * levels; every other ring type's levels stay at 0. */
 export interface RingLevel {
   id: string;
   ringId: string;
   radiusFromHub: number;
   coriolisDeflection: number; // cosmetic, derived from radiusFromHub + ring rotation speed
+  guestCount: number; // 0-200, tourist-arcade rings only
 }
 
 /** Fixed slot positions for the three mandatory rings (see 2.2a). */

@@ -16,7 +16,7 @@ import type {
 } from '../types';
 import { MANDATORY_RING_SLOTS } from '../types';
 import { generateId } from './id';
-import { deriveGravityLevel, deriveEdgeSpeed, deriveHeatGenerated } from './ringPhysics';
+import { deriveGravityLevel, deriveEdgeSpeed, deriveHeatGenerated, deriveRingLevels } from './ringPhysics';
 import { addYears, addWeeks } from './gameDate';
 import { STARTING_TREASURY_BY_DIFFICULTY, DEBT_INTEREST_RATE_BY_DIFFICULTY } from './economy';
 import { UNION_NEGOTIATION_INTERVAL_WEEKS } from './payroll';
@@ -61,8 +61,10 @@ function buildMandatoryRing(type: RingType, slotIndex: number, foundedDate: stri
   // correctly — a data bug, not a display bug.
   const heatGenerated = deriveHeatGenerated(type);
   const radiatorEfficiency = 1;
+  const ringId = generateId();
+  const edgeSpeed = deriveEdgeSpeed(slotIndex);
   return {
-    id: generateId(),
+    id: ringId,
     name: defaultRingName(type),
     slotIndex,
     type,
@@ -85,8 +87,12 @@ function buildMandatoryRing(type: RingType, slotIndex: number, foundedDate: stri
     heatGenerated,
     heatRadiated: heatGenerated * radiatorEfficiency,
     radiatorEfficiency,
-    edgeSpeed: deriveEdgeSpeed(slotIndex),
-    levels: [],
+    edgeSpeed,
+    // Was hardcoded to [] — same class of bug as the heat fix above, found
+    // while building tourism occupancy (space-station-economics.md section
+    // 2): every ring is supposed to get 3 levels (ringPhysics.ts), but a
+    // mandatory ring's detail view showed none at all.
+    levels: deriveRingLevels(ringId, slotIndex, edgeSpeed),
   };
 }
 

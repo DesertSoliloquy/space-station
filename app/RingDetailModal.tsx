@@ -2,6 +2,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import type { Ring, RingType } from '../types';
 import { RING_TOTAL_BUILD_COST } from '../engine/economy';
 import { estimateRingMassTons } from '../engine/ringPhysics';
+import { TOURIST_ROOMS_PER_LEVEL, TOURIST_LEVEL_GRAVITY_LABEL } from '../engine/tourism';
 
 interface RingDetailModalProps {
   ring: Ring | null;
@@ -15,6 +16,8 @@ interface RingDetailModalProps {
 export default function RingDetailModal({ ring, onClose }: RingDetailModalProps) {
   if (!ring) return null;
   const massTons = estimateRingMassTons(RING_TOTAL_BUILD_COST[ring.type as RingType]);
+  const isTouristRing = ring.type === 'tourist-arcade';
+  const totalGuests = ring.levels.reduce((sum, l) => sum + l.guestCount, 0);
 
   return (
     <Modal visible={!!ring} animationType="slide" transparent onRequestClose={onClose}>
@@ -24,9 +27,23 @@ export default function RingDetailModal({ ring, onClose }: RingDetailModalProps)
           <Text style={styles.subtitle}>Slot {ring.slotIndex} — Tier {ring.tier}</Text>
 
           <ScrollView>
+            {isTouristRing && (
+              <>
+                <Text style={styles.sectionTitle}>Tourism</Text>
+                <Row label="Tourists on board" value={`${totalGuests} / ${ring.capacityGuests}`} />
+                {ring.levels.map((level, i) => (
+                  <Row
+                    key={level.id}
+                    label={`Level ${i + 1} (${TOURIST_LEVEL_GRAVITY_LABEL[i] ?? ''})`}
+                    value={`${level.guestCount} / ${TOURIST_ROOMS_PER_LEVEL} guests`}
+                  />
+                ))}
+              </>
+            )}
+
             <Text style={styles.sectionTitle}>Thermal</Text>
-            <Row label="Heat generated" value={`${ring.heatGenerated.toLocaleString()} J/tick`} />
-            <Row label="Heat radiated" value={`${ring.heatRadiated.toLocaleString()} J/tick`} />
+            <Row label="Heat generated" value={`${Math.round(ring.heatGenerated).toLocaleString()} J/tick`} />
+            <Row label="Heat radiated" value={`${Math.round(ring.heatRadiated).toLocaleString()} J/tick`} />
             <Row label="Radiator efficiency" value={`${Math.round(ring.radiatorEfficiency * 100)}%`} />
 
             <Text style={styles.sectionTitle}>Physics</Text>
