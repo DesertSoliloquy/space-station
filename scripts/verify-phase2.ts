@@ -8,10 +8,16 @@ import { openNodeSqliteDb } from '../data/sqlite/nodeSqliteDriver';
 import { createNewGame } from '../engine/newGame';
 import { runWeeklyTick } from '../engine/tick';
 import { persistSaveGame, loadSaveGame } from '../data/saveGame';
-import { STARTING_TREASURY_BY_DIFFICULTY } from '../engine/economy';
+import { STARTING_TREASURY_BY_DIFFICULTY, RING_WEEKLY_OPERATING_COST } from '../engine/economy';
 
 const DB_PATH = './scripts/.verify-phase2.sqlite';
-const EXPECTED_WEEKLY_RING_EXPENSE = 12_000_000 + 9_000_000 + 10_000_000; // habitation-medical + environment-comms + docking-bay
+// Computed from the same source the engine uses, rather than duplicated
+// literals, so a future rebalance of these figures can't silently desync
+// this check from the actual constants.
+const EXPECTED_WEEKLY_RING_EXPENSE =
+  RING_WEEKLY_OPERATING_COST['habitation-medical'] +
+  RING_WEEKLY_OPERATING_COST['environment-comms'] +
+  RING_WEEKLY_OPERATING_COST['docking-bay'];
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) {

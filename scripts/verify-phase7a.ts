@@ -13,6 +13,8 @@ import {
   FIDGEWICK_TOXIC_DISCOVERY_TEXT,
   BEAR_LOCATIONS,
   buildFidgewickShowerIncidentText,
+  CELEBRITY_SUITE_REVIEWS,
+  GENERAL_TOURIST_REVIEW_FRAGMENTS,
 } from '../engine/stationNewsContent';
 import { persistSaveGame, loadSaveGame } from '../data/saveGame';
 import type { SaveGame, StationLogCategory } from '../types';
@@ -73,7 +75,7 @@ async function main() {
     orbitalSuites: reviewTestSave.orbitalSuites.map((s) => ({ ...s, occupied: true, weeksRemaining: 5 })),
   };
   const randomForReview = Math.random;
-  Math.random = () => 0.2; // < the 0.4 per-occupied-suite review chance, and picks pool index 0 everywhere
+  Math.random = () => 0.2; // < the 0.4 per-occupied-suite review chance, so every occupied suite's roll succeeds
   try {
     reviewTestSave = runWeeklyTick(reviewTestSave);
   } finally {
@@ -89,6 +91,63 @@ async function main() {
     save.touristReviews.every((r) => r.dots >= 0 && r.dots <= 8 && Number.isInteger(r.dots)),
     'every review generated across the earlier 60-tick natural run also has a valid dot rating'
   );
+
+  console.log('\n--- Guest reviews: shuffle-bag never repeats until the pool is exhausted ---');
+  console.log('--- (space-station-fix-duplicate-reviews.md — plain independent random selection allowed immediate repeats) ---');
+  let shuffleTestSave: SaveGame = createNewGame({
+    stationName: 'Shuffle Test Station',
+    stationDirectorName: 'Okafor',
+    factionAffiliation: 'megacorp',
+    difficulty: 'easy',
+    gameStartDate: '2102-01-01',
+  });
+  // One suite kept perpetually occupied (celebrity reviews), plus a
+  // synthetic active tourist-arcade ring cloned from an existing ring so
+  // every required Ring field stays valid (general tourist reviews) — real
+  // construction/re-rental would work too but is unnecessary churn for
+  // this check.
+  shuffleTestSave = {
+    ...shuffleTestSave,
+    orbitalSuites: shuffleTestSave.orbitalSuites.map((s, i) =>
+      i === 0 ? { ...s, occupied: true, weeksRemaining: 999 } : { ...s, occupied: false }
+    ),
+    rings: [...shuffleTestSave.rings, { ...shuffleTestSave.rings[0], id: 'shuffle-test-tourist-ring', type: 'tourist-arcade', status: 'active' }],
+  };
+
+  const celebrityDrawOrder: number[] = [];
+  const touristDrawOrder: number[] = [];
+  for (let i = 0; i < 600; i++) {
+    shuffleTestSave = runWeeklyTick(shuffleTestSave);
+    // Keep suite 0 perpetually occupied so its review chance keeps rolling
+    // every tick, regardless of what natural re-rental pacing would do.
+    shuffleTestSave = {
+      ...shuffleTestSave,
+      orbitalSuites: shuffleTestSave.orbitalSuites.map((s, idx) =>
+        idx === 0 ? { ...s, occupied: true, weeksRemaining: 999 } : s
+      ),
+    };
+  }
+  for (const review of shuffleTestSave.touristReviews) {
+    if (review.authorType === 'celebrity-suite-guest') {
+      const poolIndex = CELEBRITY_SUITE_REVIEWS.findIndex((r) => review.text.includes(r.text));
+      if (poolIndex >= 0) celebrityDrawOrder.push(poolIndex);
+    } else if (review.authorType === 'human-tourist') {
+      const poolIndex = GENERAL_TOURIST_REVIEW_FRAGMENTS.findIndex((r) => r.text === review.text);
+      if (poolIndex >= 0) touristDrawOrder.push(poolIndex);
+    }
+  }
+
+  function assertNoRepeatUntilExhausted(drawOrder: number[], poolSize: number, label: string) {
+    assert(drawOrder.length >= poolSize, `${label}: collected at least a full pool's worth of draws (${drawOrder.length} >= ${poolSize})`);
+    const firstCycle = drawOrder.slice(0, poolSize);
+    assert(new Set(firstCycle).size === poolSize, `${label}: the first ${poolSize} draws contain every pool entry exactly once, no repeats`);
+    assert(
+      drawOrder.some((v, idx) => idx >= poolSize && drawOrder.slice(0, idx).includes(v)),
+      `${label}: a repeat does eventually occur once the pool has cycled (proves it reshuffles rather than blocking repeats forever)`
+    );
+  }
+  assertNoRepeatUntilExhausted(celebrityDrawOrder, CELEBRITY_SUITE_REVIEWS.length, 'Celebrity suite reviews');
+  assertNoRepeatUntilExhausted(touristDrawOrder, GENERAL_TOURIST_REVIEW_FRAGMENTS.length, 'General tourist reviews');
 
   console.log('\n--- No player action was ever required by anything in this phase ---');
   // engine/stationNews.ts (this phase's generator) has no code path that
@@ -267,6 +326,14 @@ async function main() {
     'dots round-trip as numbers'
   );
   assert(reloaded.station.towelReviewStoryFired === save.station.towelReviewStoryFired, 'towelReviewStoryFired round-trips');
+  assert(
+    JSON.stringify(reloaded.station.celebrityReviewShuffleQueue) === JSON.stringify(save.station.celebrityReviewShuffleQueue),
+    'celebrityReviewShuffleQueue round-trips'
+  );
+  assert(
+    JSON.stringify(reloaded.station.touristReviewShuffleQueue) === JSON.stringify(save.station.touristReviewShuffleQueue),
+    'touristReviewShuffleQueue round-trips'
+  );
 
   console.log('\n--- Fidgewick fields round-trip through SQLite ---');
   // Reuses `save`/`reloaded` from the natural 100-tick run above rather than

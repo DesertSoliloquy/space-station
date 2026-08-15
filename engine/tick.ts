@@ -46,6 +46,10 @@ import { rollPatentDiscovery, computeWeeklyPatentRoyalty, applyResearchInterfere
 import { computeWeeklyAlienResearchIncome, rollAlienNaturalLoss, getAlienSpecies } from './alienSpecies';
 import type { MorningMeetingTask, StationLogEntry, MiningIncident, StationEvent } from '../types';
 
+// space-station-phase9-addendum-safety-net.md Part 1 — "roughly 8 weeks'
+// worth" of fixed costs, a direct instruction rather than an invented figure.
+const FINANCIAL_WARNING_WEEKS_OF_RUNWAY = 8;
+
 export function runWeeklyTick(save: SaveGame): SaveGame {
   const nextDate = addWeeks(save.station.currentDate, 1);
   const rings = advanceRingConstruction(save.rings, nextDate);
@@ -280,6 +284,35 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     alienResearchIncome +
     miningTick.treasuryDelta;
 
+  // space-station-phase9-addendum-safety-net.md Part 1 — early warning,
+  // informational only (fires every week the condition holds, same
+  // "recomputed fresh, no separate acknowledged/dismissed state" pattern
+  // as the low-dot-review and suite-vacancy flags). Uses a steady weekly-
+  // equivalent payroll figure (computeBiweeklyPayroll / 2) rather than the
+  // `payroll` variable above, which is 0 on non-payday weeks — the warning
+  // should reflect ongoing burn rate consistently, not flicker by week
+  // parity.
+  const totalCrewForWarning = crewLeaders.length + crewPoolsAfterRefugees.reduce((sum, pool) => sum + pool.count, 0);
+  const weeklyEquivalentPayroll =
+    computeBiweeklyPayroll(totalCrewForWarning, save.station.wageMultiplier, save.station.inflationIndex) / 2;
+  const weeklyFixedCosts = ringExpense + shipExpense + weeklyEquivalentPayroll;
+  const financialWarningLogEntries: StationLogEntry[] = [];
+  if (nextTreasury < weeklyFixedCosts * FINANCIAL_WARNING_WEEKS_OF_RUNWAY) {
+    const weeksOfRunwayLeft = weeklyFixedCosts > 0 ? Math.max(0, Math.floor(nextTreasury / weeklyFixedCosts)) : 0;
+    financialWarningLogEntries.push({
+      id: generateId(),
+      date: nextDate,
+      category: 'financial-warning',
+      headline: 'Commerce: treasury running low',
+      body:
+        nextTreasury >= 0
+          ? `Commerce Officer, Station Director — at current spending, we have roughly ${weeksOfRunwayLeft} week(s) of runway before the treasury goes negative. Recommend increasing mining dispatch or reviewing discretionary spending.`
+          : `Commerce Officer, Station Director — the treasury is negative. Discretionary spending is restricted until we recover (propellant purchases remain allowed). Recommend increasing mining dispatch.`,
+      relatedEntityId: null,
+      imageId: null,
+    });
+  }
+
   return {
     ...save,
     station: {
@@ -288,6 +321,8 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
       treasury: nextTreasury,
       towelReviewStoryFired: save.station.towelReviewStoryFired || news.towelStoryFired,
       fidgewickToxicDiscoveryFired: save.station.fidgewickToxicDiscoveryFired || news.fidgewickToxicDiscoveryFired,
+      celebrityReviewShuffleQueue: news.celebrityReviewShuffleQueue,
+      touristReviewShuffleQueue: news.touristReviewShuffleQueue,
     },
     gameClock: {
       ...save.gameClock,
@@ -313,6 +348,7 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
       ...news.logEntries,
       ...factionLogEntries,
       ...alienLossLogEntries,
+      ...financialWarningLogEntries,
     ],
     touristReviews: [...save.touristReviews, ...news.touristReviews],
     pendingLogFollowups: pendingFollowupsWithFaction,

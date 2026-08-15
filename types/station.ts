@@ -33,6 +33,23 @@ export interface Station {
    * to humans" story beat is a single narrative moment, not a recurring
    * template; this flag prevents a repeat. */
   fidgewickToxicDiscoveryFired: boolean;
+  /** space-station-fix-duplicate-reviews.md — shuffle-bag draw order
+   * (indices into CELEBRITY_SUITE_REVIEWS, engine/stationNewsContent.ts):
+   * consumed front-to-back, refilled and reshuffled once emptied. Plain
+   * independent random selection allowed immediate repeats, defeating the
+   * review pool's purpose of variety. */
+  celebrityReviewShuffleQueue: number[];
+  /** Same shuffle-bag mechanism as celebrityReviewShuffleQueue, for
+   * GENERAL_TOURIST_REVIEW_FRAGMENTS. */
+  touristReviewShuffleQueue: number[];
+  /** Labor renegotiation ("offer a raise") is only available once
+   * currentDate reaches this date — the union initiates negotiations
+   * roughly once a year, not on the player's demand at any time. Set to
+   * foundedDate + 52 weeks at game start; pushed to currentDate + 52
+   * weeks whenever a raise is actually offered. Per user request — no
+   * design doc specifies this cadence, it's a direct instruction, not an
+   * invented number. */
+  nextUnionNegotiationDate: GameDate;
 }
 
 /** Central hub structure. One row per station. */

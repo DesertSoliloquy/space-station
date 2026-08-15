@@ -7,7 +7,7 @@ import { openNodeSqliteDb } from '../data/sqlite/nodeSqliteDriver';
 import { createNewGame } from '../engine/newGame';
 import { runWeeklyTick } from '../engine/tick';
 import { buyEquipment, buyAiLogistics } from '../engine/purchasing';
-import { offerRaise, computeBiweeklyPayroll, getTotalCrewCount, isPayday } from '../engine/payroll';
+import { offerRaise, computeBiweeklyPayroll, getTotalCrewCount, isPayday, isUnionNegotiationActive } from '../engine/payroll';
 import { EQUIPMENT_CATALOG, AI_LOGISTICS_TIERS } from '../engine/equipmentCatalog';
 import { persistSaveGame, loadSaveGame } from '../data/saveGame';
 import type { SaveGame } from '../types';
@@ -123,14 +123,30 @@ async function main() {
     'treasury change across the payday ticks matches the net of recorded ledger entries'
   );
 
-  console.log('\n--- Labor renegotiation ---');
+  console.log('\n--- Labor renegotiation: only available while a union negotiation is active ---');
+  console.log('--- (space-station: union negotiations open roughly once a year, not on demand, per direct user request) ---');
+  assert(!isUnionNegotiationActive(save.station), 'a fresh game has no union negotiation active yet (only a couple of ticks in)');
+  const tooEarlyRaise = offerRaise(save, 10);
+  assert(tooEarlyRaise.error !== null, 'offering a raise fails while no negotiation is active');
+  assert(save.station.wageMultiplier === tooEarlyRaise.save.station.wageMultiplier, 'the wage multiplier is unchanged after a rejected raise offer');
+
+  // Force the negotiation window open the same way other addendum tests
+  // force preconditions directly, rather than running 52 real ticks.
+  save = { ...save, station: { ...save.station, nextUnionNegotiationDate: '1970-01-01' } };
+  assert(isUnionNegotiationActive(save.station), 'the negotiation is active once nextUnionNegotiationDate has passed');
+
   const raiseResult = offerRaise(save, 10);
-  assert(raiseResult.error === null, 'offering a 10% raise succeeds');
+  assert(raiseResult.error === null, 'offering a 10% raise succeeds while a negotiation is active');
   save = raiseResult.save;
   assert(Math.abs(save.station.wageMultiplier - 1.1) < 0.0001, 'wage multiplier increased to 1.10 after a 10% raise');
   const payrollAfterRaise = computeBiweeklyPayroll(getTotalCrewCount(save), save.station.wageMultiplier, save.station.inflationIndex);
   const payrollBeforeRaise = computeBiweeklyPayroll(getTotalCrewCount(save), 1, save.station.inflationIndex);
   assert(payrollAfterRaise > payrollBeforeRaise, 'the raise visibly increases the computed payroll expense');
+  assert(!isUnionNegotiationActive(save.station), 'taking the offer closes the negotiation again immediately');
+  assert(
+    save.station.nextUnionNegotiationDate > save.station.currentDate,
+    'the next negotiation is scheduled for the future (roughly a year out) after this one is used'
+  );
 
   console.log('\n--- Persisting and reloading through SQLite ---');
   const db = await openNodeSqliteDb(DB_PATH);
@@ -139,6 +155,7 @@ async function main() {
   assert(reloaded !== null, 'reloaded save is not null');
   if (!reloaded) return;
   assert(Math.abs(reloaded.station.wageMultiplier - 1.1) < 0.0001, 'wage multiplier round-trips through SQLite');
+  assert(reloaded.station.nextUnionNegotiationDate === save.station.nextUnionNegotiationDate, 'nextUnionNegotiationDate round-trips through SQLite');
   assert(reloaded.stationInventory.length === save.stationInventory.length, 'all purchased inventory items round-trip');
 
   console.log('\nAll Phase 6a checks passed.');

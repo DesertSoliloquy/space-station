@@ -17,17 +17,21 @@ const LANDSCAPE_BACKGROUND = require('../assets/screens/start-screen_landscape.w
 const PORTRAIT_BACKGROUND = require('../assets/screens/start-screen_portrait.webp');
 
 interface StartScreenProps {
-  onConfirm: (stationDirectorName: string) => void;
+  onConfirm: (stationName: string, stationDirectorName: string) => void;
 }
 
 // space-station-phase3-start-status-screens.md: the start screen. Background
 // art orientation follows the device's current orientation (useWindowDimensions,
 // per the roadmap's responsive-layout requirement rather than a hardcoded check).
 // Name entry is optional; confirming with a blank name is a valid path.
+// space-station-addendum-station-name.md: Station Name is a second,
+// equally-optional field alongside Director name — same interaction
+// pattern, same "blank is fine" rule.
 export default function StartScreen({ onConfirm }: StartScreenProps) {
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
   const insets = useSafeAreaInsets();
+  const [stationName, setStationName] = useState('');
   const [directorName, setDirectorName] = useState('');
   const [howToVisible, setHowToVisible] = useState(false);
 
@@ -47,17 +51,28 @@ export default function StartScreen({ onConfirm }: StartScreenProps) {
             paddingRight: insets.right + 24,
           },
         ]}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        <Pressable style={styles.howToButton} onPress={() => setHowToVisible(true)}>
-          <Text style={styles.howToButtonText}>How To Play</Text>
-        </Pressable>
-
+        {/* Name input + Confirm anchored near the top, "How To Play" pushed
+            to the bottom via the flexible spacer below — the Android
+            virtual keyboard opens from the bottom and previously covered
+            these when they sat at the bottom of a space-between layout. */}
         <View style={styles.titleBlock}>
           <Text style={styles.title}>SPACE STATION</Text>
         </View>
 
         <View style={styles.formBlock}>
+          <Text style={styles.label}>Station name (optional)</Text>
+          <TextInput
+            style={styles.input}
+            value={stationName}
+            onChangeText={setStationName}
+            placeholder="Leave blank for “Unnamed Station”"
+            placeholderTextColor="#8a94a6"
+            autoCapitalize="words"
+            autoCorrect={false}
+            maxLength={40}
+          />
           <Text style={styles.label}>Station Director name (optional)</Text>
           <TextInput
             style={styles.input}
@@ -69,10 +84,16 @@ export default function StartScreen({ onConfirm }: StartScreenProps) {
             autoCorrect={false}
             maxLength={40}
           />
-          <Pressable style={styles.confirmButton} onPress={() => onConfirm(directorName)}>
+          <Pressable style={styles.confirmButton} onPress={() => onConfirm(stationName, directorName)}>
             <Text style={styles.confirmButtonText}>Confirm</Text>
           </Pressable>
         </View>
+
+        <View style={styles.spacer} />
+
+        <Pressable style={styles.howToButton} onPress={() => setHowToVisible(true)}>
+          <Text style={styles.howToButtonText}>How To Play</Text>
+        </Pressable>
       </KeyboardAvoidingView>
 
       <Modal
@@ -101,7 +122,9 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    justifyContent: 'space-between',
+  },
+  spacer: {
+    flex: 1,
   },
   howToButton: {
     alignSelf: 'flex-end',

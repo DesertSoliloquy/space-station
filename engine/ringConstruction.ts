@@ -5,7 +5,7 @@
 // owner rather than invented, since the phase doc requires that.
 import type { Ring, RingType, SaveGame, BudgetLedgerEntry } from '../types';
 import { MANDATORY_RING_SLOTS } from '../types';
-import { RING_TOTAL_BUILD_COST } from './economy';
+import { RING_TOTAL_BUILD_COST, isRestrictedSpending, RESTRICTED_SPENDING_MESSAGE } from './economy';
 import { deriveGravityLevel, deriveEdgeSpeed, deriveHeatGenerated, deriveRingLevels } from './ringPhysics';
 import { buildEmptyCrewPool } from './crewPool';
 import { generateId } from './id';
@@ -71,6 +71,9 @@ export function startRingConstruction(save: SaveGame, slotIndex: number, ringTyp
   }
   if (!getOpenSlots(save.rings).includes(slotIndex)) {
     return { save, error: `Slot ${slotIndex} is not an open, buildable slot.` };
+  }
+  if (isRestrictedSpending(save.station.treasury)) {
+    return { save, error: RESTRICTED_SPENDING_MESSAGE };
   }
   const cost = RING_TOTAL_BUILD_COST[ringType];
   if (save.station.treasury < cost) {

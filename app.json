@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "_tmp_expo_init",
-    "slug": "_tmp_expo_init",
+    "name": "Space Station",
+    "slug": "space-atation",
     "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
@@ -10,20 +10,40 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.supernovatypetwo.spacestation",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#182030",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "softwareKeyboardLayoutMode": "resize"
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-sqlite",
-      "expo-font"
-    ]
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#182030",
+          "image": "./assets/android-icon-foreground.png",
+          "resizeMode": "contain",
+          "android": {
+            "imageWidth": 288
+          }
+        }
+      ],
+      "expo-audio"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "1859e771-ab2f-448c-88ff-9ac232c333f3"
+      }
+    },
+    "owner": "cactun-thorn-publishing"
   }
 }

@@ -52,6 +52,28 @@ function pick<T>(pool: T[]): T {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
+function shuffledIndices(length: number): number[] {
+  const indices = Array.from({ length }, (_, i) => i);
+  for (let i = indices.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [indices[i], indices[j]] = [indices[j], indices[i]];
+  }
+  return indices;
+}
+
+/** Shuffle-bag draw: hands out every pool item exactly once, in a random
+ * order, before any repeat — refilling and reshuffling once the queue is
+ * exhausted. space-station-fix-duplicate-reviews.md: plain independent
+ * random selection (pick(), above) technically allows immediate repeats,
+ * which defeats a review pool's whole purpose of showing varied content.
+ * `queue` is persisted (Station.celebrityReviewShuffleQueue /
+ * touristReviewShuffleQueue) so the draw order survives across ticks. */
+function drawFromShuffleBag<T>(pool: T[], queue: number[]): { item: T; nextQueue: number[] } {
+  const bag = queue.length > 0 ? queue : shuffledIndices(pool.length);
+  const [index, ...rest] = bag;
+  return { item: pool[index], nextQueue: rest };
+}
+
 function rollChance(probability: number): boolean {
   return Math.random() < probability;
 }
@@ -129,12 +151,16 @@ export interface StationNewsTickResult {
   towelStoryFired: boolean;
   vacatedSuiteId: string | null;
   fidgewickToxicDiscoveryFired: boolean;
+  celebrityReviewShuffleQueue: number[];
+  touristReviewShuffleQueue: number[];
 }
 
 export function generateStationNewsForTick(save: SaveGame, nextDate: string): StationNewsTickResult {
   const logEntries: StationLogEntry[] = [];
   const newPendingFollowups: PendingLogFollowup[] = [];
   const touristReviews: TouristReview[] = [];
+  let celebrityReviewShuffleQueue = save.station.celebrityReviewShuffleQueue;
+  let touristReviewShuffleQueue = save.station.touristReviewShuffleQueue;
   let towelStoryFired = false;
   let vacatedSuiteId: string | null = null;
   let fidgewickToxicDiscoveryFired = false;
@@ -290,7 +316,9 @@ export function generateStationNewsForTick(save: SaveGame, nextDate: string): St
   const occupiedSuites = save.orbitalSuites.filter((s) => s.occupied);
   for (const suite of occupiedSuites) {
     if (!rollChance(SUITE_REVIEW_CHANCE_PER_OCCUPIED_SUITE)) continue;
-    const review = pick(CELEBRITY_SUITE_REVIEWS);
+    const draw = drawFromShuffleBag(CELEBRITY_SUITE_REVIEWS, celebrityReviewShuffleQueue);
+    const review = draw.item;
+    celebrityReviewShuffleQueue = draw.nextQueue;
     const guestLine = generateCelebrityGuestLine(suite.suiteNumber);
     touristReviews.push({
       id: generateId(),
@@ -306,7 +334,9 @@ export function generateStationNewsForTick(save: SaveGame, nextDate: string): St
   // --- General tourist reviews if the tourist-arcade ring is built (5.10) ---
   const touristRing = activeRingOfType(save.rings, 'tourist-arcade');
   if (touristRing && rollChance(GENERAL_TOURIST_REVIEW_CHANCE)) {
-    const fragment = pick(GENERAL_TOURIST_REVIEW_FRAGMENTS);
+    const draw = drawFromShuffleBag(GENERAL_TOURIST_REVIEW_FRAGMENTS, touristReviewShuffleQueue);
+    const fragment = draw.item;
+    touristReviewShuffleQueue = draw.nextQueue;
     touristReviews.push({
       id: generateId(),
       date: nextDate,
@@ -358,6 +388,8 @@ export function generateStationNewsForTick(save: SaveGame, nextDate: string): St
     towelStoryFired,
     vacatedSuiteId,
     fidgewickToxicDiscoveryFired,
+    celebrityReviewShuffleQueue,
+    touristReviewShuffleQueue,
   };
 }
 

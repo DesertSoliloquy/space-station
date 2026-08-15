@@ -6,7 +6,8 @@ import { formatStationDirectorTitle } from '../engine/titles';
 import { isMandatoryRingType } from '../engine/ringRules';
 import { CREW_ROLE_LABELS } from '../engine/roleLabels';
 import { sortTaskQueue } from '../engine/morningMeeting';
-import { computeBiweeklyPayroll, getTotalCrewCount } from '../engine/payroll';
+import { computeBiweeklyPayroll, getTotalCrewCount, isUnionNegotiationActive } from '../engine/payroll';
+import { getInventoryQuantity } from '../engine/inventory';
 import { useGameStore } from '../store/gameStore';
 import type { SqlDatabase } from '../data/sqlite/types';
 import StationRender from './StationRender';
@@ -36,6 +37,7 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
   const startRingConstruction = useGameStore((s) => s.startRingConstruction);
   const advanceOneWeek = useGameStore((s) => s.advanceOneWeek);
   const generateTestTask = useGameStore((s) => s.generateTestTask);
+  const resetGame = useGameStore((s) => s.resetGame);
   const approveTask = useGameStore((s) => s.approveTask);
   const rejectTask = useGameStore((s) => s.rejectTask);
   const offerRaise = useGameStore((s) => s.offerRaise);
@@ -72,7 +74,17 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
     save.station.wageMultiplier,
     save.station.inflationIndex
   );
+  const negotiationActive = isUnionNegotiationActive(save.station);
   const occupiedSuiteCount = save.orbitalSuites.filter((s) => s.occupied).length;
+
+  // space-station-phase9-addendum-safety-net.md Part 2 item 8 — the only
+  // purchasable food/water item is a single combined "Food & Water Supply"
+  // (engine/equipmentCatalog.ts), not separate food and water quantities,
+  // so both fields show the same real total rather than an invented split.
+  // Fuel reads the Fuel Canister item specifically — propellant tanks are
+  // shown separately on the Mining Operations screen already.
+  const foodWaterOnHand = getInventoryQuantity(save.stationInventory, 'food-water');
+  const fuelOnHand = getInventoryQuantity(save.stationInventory, 'fuel-canister');
 
   // space-station-content-design.md 5.10 "Morning meeting flag" — 0-3 dot
   // reviews from this week's tick surface here as information only, same
@@ -87,6 +99,13 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
     (e) => e.date === save.station.currentDate && (e.category === 'suite-vacancy' || e.category === 'suite-re-rental')
   );
 
+  // space-station-phase9-addendum-safety-net.md Part 1 — same
+  // informational-only, current-week-filtered pattern as the two flags
+  // above.
+  const financialWarningsThisWeek = save.stationLog.filter(
+    (e) => e.date === save.station.currentDate && e.category === 'financial-warning'
+  );
+
   // space-station-content-design.md Part 4.1 — the neighbor-station
   // catastrophic-failure event is a real fund/decline decision, so it's
   // rendered here rather than folded into the informational items above.
@@ -94,12 +113,16 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
 
   const handleSelectRingType = async (ringType: RingType) => {
     if (pickerSlot === null) return;
-    const error = await startRingConstruction(db, pickerSlot, ringType);
-    if (error) {
-      Alert.alert('Cannot build', error);
-      return;
+    try {
+      const error = await startRingConstruction(db, pickerSlot, ringType);
+      if (error) {
+        Alert.alert('Cannot build', error);
+        return;
+      }
+      setPickerSlot(null);
+    } catch (err) {
+      Alert.alert('Build failed', err instanceof Error ? err.message : String(err));
     }
-    setPickerSlot(null);
   };
 
   const handleTapRing = (ring: Ring) => {
@@ -107,23 +130,60 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
   };
 
   const handleApprove = async (taskId: string) => {
-    const error = await approveTask(db, taskId);
-    if (error) Alert.alert('Cannot approve', error);
+    try {
+      const error = await approveTask(db, taskId);
+      if (error) Alert.alert('Cannot approve', error);
+    } catch (err) {
+      Alert.alert('Approve failed', err instanceof Error ? err.message : String(err));
+    }
   };
 
   const handleReject = async (taskId: string) => {
-    const error = await rejectTask(db, taskId);
-    if (error) Alert.alert('Cannot reject', error);
+    try {
+      const error = await rejectTask(db, taskId);
+      if (error) Alert.alert('Cannot reject', error);
+    } catch (err) {
+      Alert.alert('Reject failed', err instanceof Error ? err.message : String(err));
+    }
   };
 
   const handleOfferRaise = async (raisePercent: number) => {
-    const error = await offerRaise(db, raisePercent);
-    if (error) Alert.alert('Cannot offer raise', error);
+    try {
+      const error = await offerRaise(db, raisePercent);
+      if (error) Alert.alert('Cannot offer raise', error);
+    } catch (err) {
+      Alert.alert('Raise failed', err instanceof Error ? err.message : String(err));
+    }
   };
 
   const handleResolveEvent = async (eventId: string, choiceId: string) => {
-    const error = await resolveStationEvent(db, eventId, choiceId);
-    if (error) Alert.alert('Cannot resolve', error);
+    try {
+      const error = await resolveStationEvent(db, eventId, choiceId);
+      if (error) Alert.alert('Cannot resolve', error);
+    } catch (err) {
+      Alert.alert('Resolve failed', err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleStartNewGame = () => {
+    Alert.alert(
+      'Start a New Game?',
+      `This permanently erases "${save.station.name}" — every ring, crew member, and week of progress. This cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Erase and Start New Game',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await resetGame(db);
+            } catch (err) {
+              Alert.alert('Failed to start new game', err instanceof Error ? err.message : String(err));
+            }
+          },
+        },
+      ]
+    );
   };
 
   return (
@@ -158,14 +218,21 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
       <Section title="Labor">
         <StatField label="Wage multiplier" value={`${save.station.wageMultiplier.toFixed(2)}×`} />
         <StatField label="Next biweekly payroll" value={formatCurrency(nextPayroll)} />
-        <View style={styles.taskActions}>
-          <Pressable style={styles.approveButton} onPress={() => handleOfferRaise(5)}>
-            <Text style={styles.taskActionText}>Offer 5% Raise</Text>
-          </Pressable>
-          <Pressable style={styles.approveButton} onPress={() => handleOfferRaise(10)}>
-            <Text style={styles.taskActionText}>Offer 10% Raise</Text>
-          </Pressable>
-        </View>
+        {negotiationActive ? (
+          <>
+            <Text style={styles.negotiationNotice}>The union has requested a pay renegotiation.</Text>
+            <View style={styles.taskActions}>
+              <Pressable style={styles.approveButton} onPress={() => handleOfferRaise(5)}>
+                <Text style={styles.taskActionText}>Offer 5% Raise</Text>
+              </Pressable>
+              <Pressable style={styles.approveButton} onPress={() => handleOfferRaise(10)}>
+                <Text style={styles.taskActionText}>Offer 10% Raise</Text>
+              </Pressable>
+            </View>
+          </>
+        ) : (
+          <StatField label="Next union negotiation" value={save.station.nextUnionNegotiationDate} />
+        )}
       </Section>
 
       <Section title="Crew">
@@ -256,6 +323,12 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
             <Text style={styles.taskDetail}>{entry.body}</Text>
           </View>
         ))}
+        {financialWarningsThisWeek.map((entry) => (
+          <View key={entry.id} style={styles.taskCard}>
+            <Text style={styles.taskTitle}>{entry.headline}</Text>
+            <Text style={styles.taskDetail}>{entry.body}</Text>
+          </View>
+        ))}
       </Section>
 
       <Section title="Station">
@@ -282,9 +355,9 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
 
       <Section title="Station physics">
         <StatField label="Station mass" value={PLACEHOLDER} />
-        <StatField label="Mass balance" value={PLACEHOLDER} />
-        <StatField label="Total angular momentum" value={PLACEHOLDER} />
-        <StatField label="Heat radiator efficiency" value={PLACEHOLDER} />
+        <StatField label="Mass balance" value={`${Math.round(save.station.massBalance * 100)}%`} />
+        <StatField label="Total angular momentum" value={`${save.station.totalAngularMomentum.toLocaleString()} kg·m²/s`} />
+        <StatField label="Heat radiator efficiency" value={`${Math.round(save.spindle.radiatorEfficiency * 100)}%`} />
         <StatField label="Attitude jets — Newtons required" value={PLACEHOLDER} />
         <StatField label="Attitude jets — Newtons applied" value={PLACEHOLDER} />
         <StatField label="Attitude jets — remainder" value={PLACEHOLDER} />
@@ -292,9 +365,9 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
       </Section>
 
       <Section title="Resources">
-        <StatField label="Food on hand" value={PLACEHOLDER} />
-        <StatField label="Water on hand" value={PLACEHOLDER} />
-        <StatField label="Fuel" value={PLACEHOLDER} />
+        <StatField label="Food on hand" value={foodWaterOnHand.toLocaleString()} />
+        <StatField label="Water on hand" value={foodWaterOnHand.toLocaleString()} />
+        <StatField label="Fuel" value={fuelOnHand.toLocaleString()} />
       </Section>
 
       <Section title="Fleet & suites">
@@ -330,6 +403,12 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
         </Pressable>
         <Pressable style={styles.debugButton} onPress={() => advanceOneWeek(db)}>
           <Text style={styles.debugButtonText}>Advance Construction 1 Week</Text>
+        </Pressable>
+      </Section>
+
+      <Section title="Start Over">
+        <Pressable style={styles.dangerButton} onPress={handleStartNewGame}>
+          <Text style={styles.dangerButtonText}>Start a New Game</Text>
         </Pressable>
       </Section>
 
@@ -460,6 +539,18 @@ const styles = StyleSheet.create({
     color: '#8a94a6',
     fontSize: 13,
   },
+  dangerButton: {
+    borderColor: '#c0392b',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  dangerButtonText: {
+    color: '#e57373',
+    fontSize: 13,
+    fontWeight: '600',
+  },
   taskCard: {
     borderColor: '#2a3444',
     borderWidth: 1,
@@ -501,5 +592,11 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 13,
     fontWeight: '600',
+  },
+  negotiationNotice: {
+    color: '#9fd48a',
+    fontSize: 13,
+    fontStyle: 'italic',
+    marginBottom: 8,
   },
 });

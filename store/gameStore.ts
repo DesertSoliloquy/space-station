@@ -5,7 +5,7 @@
 // directly (space-station-phase1-data-model.md section 1).
 import { create } from 'zustand';
 import type { SqlDatabase } from '../data/sqlite/types';
-import { loadSaveGame, persistSaveGame } from '../data/saveGame';
+import { loadSaveGame, persistSaveGame, resetSaveGame } from '../data/saveGame';
 import { createNewGame, type NewGameOptions } from '../engine/newGame';
 import { runWeeklyTick } from '../engine/tick';
 import { startRingConstruction as startRingConstructionEngine } from '../engine/ringConstruction';
@@ -31,6 +31,11 @@ interface GameStore {
 
   /** Creates a brand-new game, writes it to SQLite, and loads it into the store. */
   startNewGame: (db: SqlDatabase, options: NewGameOptions) => Promise<void>;
+
+  /** Permanently erases the current save and clears the store back to
+   * `save: null`, so the app falls back to the Start screen's existing
+   * new-game flow — used by the in-game "Start a New Game" button. */
+  resetGame: (db: SqlDatabase) => Promise<void>;
 
   /** Runs exactly one weekly tick (manual button or the 20-real-minute timer) and persists it. */
   advanceOneWeek: (db: SqlDatabase) => Promise<void>;
@@ -85,9 +90,21 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   startNewGame: async (db, options) => {
+    // Wipe first: this is also called to start over on top of an existing
+    // save (the in-game "Start a New Game" button), and every table's
+    // single-row reads (station/spindle/gameClock) assume exactly one row —
+    // inserting a new one without clearing the old leaves two, with which
+    // one "wins" undefined, and every other table would mix old and new
+    // entities together. See resetSaveGame in data/saveGame.ts.
+    await resetSaveGame(db);
     const save = createNewGame(options);
     await persistSaveGame(db, save);
     set({ save, isLoaded: true });
+  },
+
+  resetGame: async (db) => {
+    await resetSaveGame(db);
+    set({ save: null });
   },
 
   advanceOneWeek: async (db) => {

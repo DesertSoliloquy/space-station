@@ -3,6 +3,14 @@
 import type { SaveGame, StationInventoryItem, BudgetLedgerEntry } from '../types';
 import { EQUIPMENT_CATALOG, AI_LOGISTICS_TIERS, type AiLogisticsTier } from './equipmentCatalog';
 import { generateId } from './id';
+import { isRestrictedSpending, RESTRICTED_SPENDING_MESSAGE } from './economy';
+import { PROPELLANT_REQUIREMENT } from './mining';
+
+// space-station-phase9-addendum-safety-net.md Part 1 — the one explicit
+// exception to restricted spending, derived from the same source mining
+// dispatch itself reads (engine/mining.ts) rather than duplicating the
+// item-type strings, so the two can't drift apart.
+const PROPELLANT_SLUGS = new Set(Object.values(PROPELLANT_REQUIREMENT).map((r) => r.itemType));
 
 export interface PurchaseResult {
   save: SaveGame;
@@ -20,8 +28,20 @@ export function buyEquipment(save: SaveGame, slug: string, variantIndex: number,
   }
   if (quantity < 1) return { save, error: 'Quantity must be at least 1.' };
 
+  const restricted = isRestrictedSpending(save.station.treasury);
+  const isExemptPropellant = restricted && PROPELLANT_SLUGS.has(slug);
+  if (restricted && !isExemptPropellant) {
+    return { save, error: RESTRICTED_SPENDING_MESSAGE };
+  }
+
   const totalCost = entry.unitPrice * quantity;
-  if (save.station.treasury < totalCost) {
+  // While restricted, treasury is already negative — the ordinary
+  // affordability check would always fail for propellant too, defeating
+  // the whole point of exempting it (space-station-phase9-addendum-
+  // safety-net.md: "blocking it would remove the player's actual recovery
+  // path"). So propellant is allowed to push treasury further negative in
+  // this one case; the normal check still applies once treasury recovers.
+  if (!isExemptPropellant && save.station.treasury < totalCost) {
     return { save, error: `Cannot afford ${entry.label} × ${quantity} (costs $${totalCost.toLocaleString()}).` };
   }
 
@@ -62,6 +82,9 @@ export function buyEquipment(save: SaveGame, slug: string, variantIndex: number,
 export function buyAiLogistics(save: SaveGame, weeks: AiLogisticsTier['weeks']): PurchaseResult {
   const tier = AI_LOGISTICS_TIERS.find((t) => t.weeks === weeks);
   if (!tier) return { save, error: `Invalid AI logistics tier: ${weeks} weeks.` };
+  if (isRestrictedSpending(save.station.treasury)) {
+    return { save, error: RESTRICTED_SPENDING_MESSAGE };
+  }
   if (save.station.treasury < tier.price) {
     return { save, error: `Cannot afford ${weeks} week(s) of AI logistics (costs $${tier.price.toLocaleString()}).` };
   }

@@ -20,17 +20,26 @@ internal fit-out; environmental and docking are more mechanical.
 
 | Ring type | Phase cost (each) | Total build cost | Weekly operating cost |
 |---|---|---|---|
-| Habitation & medical | $180M | $720M | $12M |
+| Habitation & medical (mandatory) | $180M | $720M | $8.4M |
 | Agriculture | $120M | $480M | $8M |
 | Engineering & manufacturing | $200M | $800M | $14M |
 | Science & education | $160M | $640M | $10M |
 | Entertainment | $220M | $880M | $16M |
-| Environment & comms (mandatory) | $140M | $560M | $9M |
-| Docking bay (mandatory) | $150M | $600M | $10M |
+| Environment & comms (mandatory) | $140M | $560M | $6.3M |
+| Docking bay (mandatory) | $150M | $600M | $7M |
 | Tourist & arcade | $250M | $1,000M | $18M |
 
 **Total cost to build all 8 rings:** ~$5,680M (~$5.7B)
-**Total weekly operating cost (all 8 rings):** ~$97M/week
+**Total weekly operating cost (all 8 rings):** ~$87.7M/week
+
+The 3 mandatory rings' operating costs were cut ~30% from their original
+figures ($12M/$9M/$10M) post-launch, per direct player feedback: those 3
+rings are always active from game start and can never be avoided, so their
+combined cost was a fixed drain no player action could reduce — and since
+mining income is fully player-driven (ships don't auto-relaunch after a
+delivery — see space-station-mining-operations.md "Step 1"), a lapse in
+actively redispatching the fleet meant this fixed cost alone could out-pace
+passive income and spiral into unrecoverable debt.
 
 Operating costs cover power, maintenance, consumables, and the ring's
 share of station-wide logistics. Crew payroll is separate (see section 3).
@@ -98,7 +107,7 @@ ring is established and reviews are positive.
 | 100% | 600 | $144.0M | $126.0M |
 
 A fully-occupied tourist ring at Level 2 pricing covers the **entire
-station's weekly operating cost** ($97M/week for all 8 rings) with
+station's weekly operating cost** ($87.7M/week for all 8 rings) with
 profit to spare. This makes tourism correctly the dominant income
 driver — a well-run tourist ring is transformative.
 
@@ -332,15 +341,15 @@ morning-meeting task approval matters.
 | Lab leasing + patents | +$8M |
 | Hub flying lessons | +$0.3M |
 | **Total income** | **+$255M** |
-| Ring operating costs (all 8) | -$97M |
+| Ring operating costs (all 8) | -$87.7M |
 | Crew payroll | -$19M |
 | Supply chain and logistics | -$18M |
 | Small craft operating costs | -$12M |
-| **Total expenses** | **-$146M** |
-| **Net weekly profit** | **+$109M** |
+| **Total expenses** | **-$136.7M** |
+| **Net weekly profit** | **+$118.3M** |
 
 A well-run moderate-difficulty station at steady state is highly
-profitable — roughly $5.7B/year. Getting there from the starting
+profitable — roughly $6.1B/year. Getting there from the starting
 $1.8B treasury takes careful play for 40–60 game-weeks.
 
 ---

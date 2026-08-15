@@ -28,7 +28,10 @@ export const SCHEMA_STATEMENTS: string[] = [
     orbital_period REAL NOT NULL,
     orbital_decay_rate REAL NOT NULL,
     towel_review_story_fired INTEGER NOT NULL DEFAULT 0,
-    fidgewick_toxic_discovery_fired INTEGER NOT NULL DEFAULT 0
+    fidgewick_toxic_discovery_fired INTEGER NOT NULL DEFAULT 0,
+    celebrity_review_shuffle_queue_json TEXT NOT NULL DEFAULT '[]',
+    tourist_review_shuffle_queue_json TEXT NOT NULL DEFAULT '[]',
+    next_union_negotiation_date TEXT NOT NULL DEFAULT '1970-01-01'
   )`,
 
   `CREATE TABLE IF NOT EXISTS spindle (
@@ -297,3 +300,41 @@ export const SCHEMA_STATEMENTS: string[] = [
     weekly_research_income REAL NOT NULL
   )`,
 ];
+
+// Migrations for existing on-device databases that predate a schema change.
+// `CREATE TABLE IF NOT EXISTS` above only creates tables that don't exist
+// yet — it never adds a column to a table that already exists. Without
+// this, an existing save missing a new column would fail the moment
+// something tries to read it (e.g. JSON.parse on an undefined column
+// value), and since that happens during initial load, the app never gets
+// past the loading screen at all. Each statement here should be an
+// idempotent `ALTER TABLE ... ADD COLUMN ...` for exactly one column
+// added after that table's original CREATE TABLE statement above.
+export const MIGRATION_STATEMENTS: string[] = [
+  `ALTER TABLE station ADD COLUMN celebrity_review_shuffle_queue_json TEXT NOT NULL DEFAULT '[]'`,
+  `ALTER TABLE station ADD COLUMN tourist_review_shuffle_queue_json TEXT NOT NULL DEFAULT '[]'`,
+  // 1970-01-01 (always in the past) rather than a computed "52 weeks from
+  // now" — existing saves get the union negotiation immediately available
+  // once migrated, rather than waiting another full year from whenever
+  // they happen to update.
+  `ALTER TABLE station ADD COLUMN next_union_negotiation_date TEXT NOT NULL DEFAULT '1970-01-01'`,
+];
+
+/** Applies every CREATE TABLE statement, then every migration — tolerating
+ * "duplicate column" errors, since a database already on the current
+ * schema (freshly created, or already migrated) hits that for each
+ * migration attempted again. Shared by both SqlDatabase drivers so neither
+ * can drift out of sync with the other's migration handling. */
+export async function applySchemaAndMigrations(db: { execAsync(source: string): Promise<void> }): Promise<void> {
+  for (const statement of SCHEMA_STATEMENTS) {
+    await db.execAsync(statement);
+  }
+  for (const statement of MIGRATION_STATEMENTS) {
+    try {
+      await db.execAsync(statement);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (!message.toLowerCase().includes('duplicate column')) throw err;
+    }
+  }
+}

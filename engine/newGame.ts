@@ -16,9 +16,10 @@ import type {
 } from '../types';
 import { MANDATORY_RING_SLOTS } from '../types';
 import { generateId } from './id';
-import { deriveGravityLevel, deriveEdgeSpeed } from './ringPhysics';
-import { addYears } from './gameDate';
+import { deriveGravityLevel, deriveEdgeSpeed, deriveHeatGenerated } from './ringPhysics';
+import { addYears, addWeeks } from './gameDate';
 import { STARTING_TREASURY_BY_DIFFICULTY, DEBT_INTEREST_RATE_BY_DIFFICULTY } from './economy';
+import { UNION_NEGOTIATION_INTERVAL_WEEKS } from './payroll';
 import { buildEmptyCrewPool } from './crewPool';
 import { buildRingLeader, buildStationWideLeaders, seedRingCrewPool } from './orgChart';
 import { LOOP_DURATIONS, rollCargoValue } from './mining';
@@ -53,6 +54,13 @@ export interface NewGameOptions {
 }
 
 function buildMandatoryRing(type: RingType, slotIndex: number, foundedDate: string): Ring {
+  // space-station-phase9-addendum-safety-net.md Part 2 item 6 — this was
+  // hardcoded to 0/0 (unlike startRingConstruction's player-built rings,
+  // which correctly call deriveHeatGenerated), so every mandatory ring's
+  // detail tab showed no heat at all despite the UI itself being wired up
+  // correctly — a data bug, not a display bug.
+  const heatGenerated = deriveHeatGenerated(type);
+  const radiatorEfficiency = 1;
   return {
     id: generateId(),
     name: defaultRingName(type),
@@ -74,9 +82,9 @@ function buildMandatoryRing(type: RingType, slotIndex: number, foundedDate: stri
     radiationExposureRisk: 0,
     constructionProgressPercent: 100,
     agricultureRingType: null,
-    heatGenerated: 0,
-    heatRadiated: 0,
-    radiatorEfficiency: 1,
+    heatGenerated,
+    heatRadiated: heatGenerated * radiatorEfficiency,
+    radiatorEfficiency,
     edgeSpeed: deriveEdgeSpeed(slotIndex),
     levels: [],
   };
@@ -258,6 +266,9 @@ export function createNewGame(options: NewGameOptions): SaveGame {
       orbitalDecayRate: 0.001,
       towelReviewStoryFired: false,
       fidgewickToxicDiscoveryFired: false,
+      celebrityReviewShuffleQueue: [],
+      touristReviewShuffleQueue: [],
+      nextUnionNegotiationDate: addWeeks(gameStartDate, UNION_NEGOTIATION_INTERVAL_WEEKS),
     },
     spindle: {
       id: generateId(),

@@ -1,5 +1,4 @@
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import Svg, { ClipPath, Ellipse, Image as SvgImage, Rect, Defs, G } from 'react-native-svg';
+import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { Ring, RingType } from '../types';
 import { MANDATORY_RING_SLOTS } from '../types';
 import { RING_ART } from './ringArt';
@@ -22,7 +21,13 @@ interface StationRenderProps {
 // layout from space-station-phase1-data-model.md section 2.2a.
 export default function StationRender({ rings, onTapEmptySlot, onTapRing }: StationRenderProps) {
   const { width } = useWindowDimensions();
-  const cardWidth = Math.min(width - 40, 520);
+  // Capped well below the screen width (was 520) — this list isn't
+  // virtualized (only ever up to 8 slots, all always mounted), and it sits
+  // resident in memory for as long as the app is open, including the whole
+  // time any modal (Purchase, Mining, News, Disclosures) is on top of it.
+  // Decode memory scales with area, so this cap matters a lot for the same
+  // Android image-decoder memory pool the Purchase screen ran into.
+  const cardWidth = Math.min(width - 40, 360);
   const cardHeight = cardWidth / LANDSCAPE_IMAGE_ASPECT_RATIO;
 
   return (
@@ -81,28 +86,56 @@ function RingThumb({
   // rect's half-diagonal so it fully covers the corners at 100% — an
   // approximation of the elliptical-arc reveal described in the data model
   // doc, since no per-image alpha/vector silhouette exists to trace exactly.
+  // Built with plain Image/View (overflow:hidden circular clip) rather than
+  // react-native-svg: an SVG clipPath wrapping an <Image> href rendered
+  // blank on a real Android release build even though it looked fine in
+  // dev-client testing — clipPath-on-raster-image is a known flaky
+  // combination on Android, so avoid it entirely rather than chase it.
   const halfDiagonal = Math.sqrt((width / 2) ** 2 + (height / 2) ** 2);
-  const revealRadius = (progress / 100) * halfDiagonal;
-  const clipId = `reveal-${ring.id}`;
+  const revealDiameter = (progress / 100) * halfDiagonal * 2;
+  const revealLeft = width / 2 - revealDiameter / 2;
+  const revealTop = height / 2 - revealDiameter / 2;
+  // A completed ring's reveal circle fully covers the card, making the
+  // dimmed base layer entirely invisible underneath it — so skip decoding
+  // it at all rather than paying for two full image copies (up to 8 rings
+  // × 2 images add up against Android's native image-decoder memory pool,
+  // which this app has genuinely run into — see PurchaseScreen's zoom view).
+  const fullyRevealed = ring.status === 'active';
 
   return (
-    <Pressable onPress={onPress} style={{ width, height }}>
-      <Svg width={width} height={height}>
-        <Defs>
-          <ClipPath id={clipId}>
-            <Ellipse cx={width / 2} cy={height / 2} rx={revealRadius} ry={revealRadius} />
-          </ClipPath>
-        </Defs>
-        {/* Unbuilt layer: dimmed + darkened stand-in for "desaturated". */}
-        <SvgImage href={art} x={0} y={0} width={width} height={height} opacity={0.3} preserveAspectRatio="xMidYMid slice" />
-        <Rect x={0} y={0} width={width} height={height} fill="#000" opacity={0.35} />
-        {/* Built layer: full color, revealed by the growing clip circle. Clipping
-            a wrapping <G> rather than the <Image> directly, since clipPath applied
-            straight to an Image shape is unreliable in react-native-svg. */}
-        <G clipPath={`url(#${clipId})`}>
-          <SvgImage href={art} x={0} y={0} width={width} height={height} preserveAspectRatio="xMidYMid slice" />
-        </G>
-      </Svg>
+    <Pressable onPress={onPress} style={{ width, height, overflow: 'hidden' }}>
+      {!fullyRevealed && (
+        <>
+          {/* Unbuilt layer: dimmed + darkened stand-in for "desaturated". */}
+          <Image source={art} style={{ width, height, opacity: 0.3 }} resizeMode="cover" />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: 0.35 }]} />
+        </>
+      )}
+      {/* Built layer: full color, revealed by a growing circular window
+          (or the whole card, once fully revealed). */}
+      {fullyRevealed ? (
+        <Image source={art} style={{ width, height }} resizeMode="cover" />
+      ) : (
+        revealDiameter > 0 && (
+          <View
+            style={{
+              position: 'absolute',
+              left: revealLeft,
+              top: revealTop,
+              width: revealDiameter,
+              height: revealDiameter,
+              borderRadius: revealDiameter / 2,
+              overflow: 'hidden',
+            }}
+          >
+            <Image
+              source={art}
+              style={{ position: 'absolute', left: -revealLeft, top: -revealTop, width, height }}
+              resizeMode="cover"
+            />
+          </View>
+        )
+      )}
       <View style={styles.thumbLabel}>
         <Text style={styles.thumbLabelText}>
           Slot {ring.slotIndex} — {ring.name}

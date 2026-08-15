@@ -5,6 +5,31 @@
 import type { SqlDatabase } from './sqlite/types';
 import type { SaveGame } from '../types';
 import * as repo from './repositories';
+import { SCHEMA_STATEMENTS } from './schema';
+
+const ALL_TABLE_NAMES = SCHEMA_STATEMENTS.map((stmt) => stmt.match(/CREATE TABLE IF NOT EXISTS (\w+)/)?.[1]).filter(
+  (name): name is string => !!name
+);
+
+/** Wipes every row of every table. `getStation`/`getSpindle`/`getGameClock`
+ * each fetch their one row via `SELECT ... LIMIT 1` with no filtering, so
+ * starting a new game over an existing save without first clearing every
+ * table would leave old and new rows mixed together — which row "wins" for
+ * a LIMIT-1 read is undefined, and every other table would show old and
+ * new entities (rings, crew, ships, ...) simultaneously. Must run before
+ * `persistSaveGame` writes a freshly-created game. */
+export async function resetSaveGame(db: SqlDatabase): Promise<void> {
+  await db.execAsync('BEGIN');
+  try {
+    for (const table of ALL_TABLE_NAMES) {
+      await db.execAsync(`DELETE FROM ${table}`);
+    }
+    await db.execAsync('COMMIT');
+  } catch (err) {
+    await db.execAsync('ROLLBACK');
+    throw err;
+  }
+}
 
 /** Loads the full save file into memory. Returns null if no game has been started yet. */
 export async function loadSaveGame(db: SqlDatabase): Promise<SaveGame | null> {
@@ -89,6 +114,25 @@ export async function loadSaveGame(db: SqlDatabase): Promise<SaveGame | null> {
 
 /** Writes the full in-memory save state back to SQLite. */
 export async function persistSaveGame(db: SqlDatabase, save: SaveGame): Promise<void> {
+  // Every call re-writes every row of every table (dozens to hundreds of
+  // individual statements once a game has run for a while), plus a few
+  // full-table SELECTs for the append-only log tables. Without an explicit
+  // transaction, each statement is its own implicit commit — on real
+  // on-device SQLite (unlike the fast local node:sqlite used by the
+  // verify:phaseN scripts) that's a real fsync per statement, so this grows
+  // from instant to multi-second as the save accumulates data. Wrapping the
+  // whole thing in one transaction turns that into a single commit.
+  await db.execAsync('BEGIN');
+  try {
+    await persistSaveGameUnwrapped(db, save);
+    await db.execAsync('COMMIT');
+  } catch (err) {
+    await db.execAsync('ROLLBACK');
+    throw err;
+  }
+}
+
+async function persistSaveGameUnwrapped(db: SqlDatabase, save: SaveGame): Promise<void> {
   await repo.saveStation(db, save.station);
   await repo.saveSpindle(db, save.spindle);
   await repo.saveGameClock(db, save.gameClock);

@@ -27,7 +27,11 @@ export type StationLogCategory =
   // "new alien species found" moment specifically, kept as its own category
   // so it reads distinctly from an ordinary prospecting trip.
   | 'prospecting'
-  | 'alien-discovery';
+  | 'alien-discovery'
+  // space-station-phase9-addendum-safety-net.md — the Commerce officer's
+  // early debt-spiral warning (treasury below ~8 weeks of fixed costs),
+  // informational only, not a task requiring approve/reject.
+  | 'financial-warning';
 
 // space-station-phase7a-addendum-fidgewick.md — a slug into the relevant
 // art module (e.g. app/fidgewickArt.ts) identifying an illustration to

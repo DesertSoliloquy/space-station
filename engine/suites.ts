@@ -5,6 +5,7 @@
 // windfall). Celebrity guest content/reviews remain Phase 7a's job.
 import type { SaveGame, OrbitalSuite, SuiteNumber, BudgetLedgerEntry, StationLogEntry } from '../types';
 import { generateId } from './id';
+import { isRestrictedSpending, RESTRICTED_SPENDING_MESSAGE } from './economy';
 
 export const SUITE_PURCHASE_COST = 420_000_000;
 export const SUITE_WEEKLY_MAINTENANCE = 1_800_000;
@@ -56,6 +57,9 @@ export interface SuitePurchaseResult {
 export function buySuite(save: SaveGame, suiteNumber: SuiteNumber): SuitePurchaseResult {
   if (save.orbitalSuites.some((s) => s.suiteNumber === suiteNumber)) {
     return { save, error: `Suite ${suiteNumber} is already owned.` };
+  }
+  if (isRestrictedSpending(save.station.treasury)) {
+    return { save, error: RESTRICTED_SPENDING_MESSAGE };
   }
   if (save.station.treasury < SUITE_PURCHASE_COST) {
     return {

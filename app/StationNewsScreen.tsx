@@ -1,4 +1,5 @@
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SaveGame, StationLogCategory } from '../types';
 import { DOT_GRADIENT_COLORS, EMPTY_DOT_COLOR } from '../engine/stationNews';
 import { FIDGEWICK_IMAGES } from './fidgewickArt';
@@ -31,6 +32,7 @@ const CATEGORY_LABELS: Record<StationLogCategory, string> = {
   fidgewick: 'Fidgewick',
   prospecting: 'Prospecting',
   'alien-discovery': 'Alien Discovery',
+  'financial-warning': 'Financial Warning',
 };
 
 // space-station-phase7a-newspaper.md: a Station News / Log screen showing
@@ -38,6 +40,7 @@ const CATEGORY_LABELS: Record<StationLogCategory, string> = {
 // "Celebrity/suite reviews display separately from general tourist
 // reviews"), so this screen has three sections rather than one flat feed.
 export default function StationNewsScreen({ visible, save, onClose }: StationNewsScreenProps) {
+  const insets = useSafeAreaInsets();
   const logEntries = save.stationLog.slice().sort((a, b) => b.date.localeCompare(a.date));
   const suiteReviews = save.touristReviews
     .filter((r) => r.authorType === 'celebrity-suite-guest')
@@ -50,7 +53,12 @@ export default function StationNewsScreen({ visible, save, onClose }: StationNew
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={styles.screen}>
+      <View
+        style={[
+          styles.screen,
+          { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right },
+        ]}
+      >
         <View style={styles.header}>
           <Text style={styles.title}>Station News</Text>
           <Text style={styles.date}>{save.station.currentDate}</Text>

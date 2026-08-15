@@ -4,15 +4,26 @@
 // plus debt interest while the treasury is negative.
 import type { Ring, RingType, Ship, ShipType, Difficulty } from '../types';
 
-// space-station-economics.md section 1 — weekly operating cost per ring type.
+// space-station-economics.md section 1 — weekly operating cost per ring
+// type. The 3 mandatory types (habitation-medical, environment-comms,
+// docking-bay) are cut ~30% from the doc's original figures ($12M/$9M/$10M)
+// per a direct user request: those 3 rings are always active from game
+// start and can never be avoided, so their combined $31M/week was a fixed
+// drain no player action could reduce — and since mining income is fully
+// player-driven (ships don't auto-relaunch after a delivery; see
+// space-station-mining-operations.md "Step 1 — Player approves launches"),
+// a lapse in actively redispatching the fleet meant this fixed cost alone
+// could out-pace passive income and spiral into unrecoverable debt within
+// a few dozen weeks. This softens that bleed (~$36M/week idle-fleet net
+// down to ~$21M/week) without eliminating the incentive to actively mine.
 export const RING_WEEKLY_OPERATING_COST: Record<RingType, number> = {
-  'habitation-medical': 12_000_000,
+  'habitation-medical': 8_400_000,
   agriculture: 8_000_000,
   'engineering-manufacturing': 14_000_000,
   'science-education': 10_000_000,
   entertainment: 16_000_000,
-  'environment-comms': 9_000_000,
-  'docking-bay': 10_000_000,
+  'environment-comms': 6_300_000,
+  'docking-bay': 7_000_000,
   'tourist-arcade': 18_000_000,
 };
 
@@ -91,3 +102,17 @@ export function computeWeeklyShipOperatingExpense(ships: Ship[]): number {
     return total + rate;
   }, 0);
 }
+
+// space-station-phase9-addendum-safety-net.md Part 1 — financial safety
+// net. Once treasury goes negative, new discretionary spending (ring
+// construction, equipment, AI logistics, orbital suites) is blocked until
+// it recovers — propellant tanks are the one explicit exception, checked
+// separately by engine/purchasing.ts, since they're what unlocks mining
+// dispatch, the primary way out of debt. This never touches time/tick
+// advancement — it's a spending gate, not a pause.
+export function isRestrictedSpending(treasury: number): boolean {
+  return treasury < 0;
+}
+
+export const RESTRICTED_SPENDING_MESSAGE =
+  'Spending is restricted while the treasury is negative — recover to a positive treasury to resume. (Propellant tank purchases remain allowed.)';

@@ -1,6 +1,6 @@
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import type { SqlDatabase } from './types';
-import { SCHEMA_STATEMENTS } from '../schema';
+import { applySchemaAndMigrations } from '../schema';
 
 function wrap(raw: SQLiteDatabase): SqlDatabase {
   return {
@@ -21,9 +21,7 @@ export async function getDb(): Promise<SqlDatabase> {
   if (dbInstance) return dbInstance;
   const raw = await openDatabaseAsync('space-station.db');
   const db = wrap(raw);
-  for (const statement of SCHEMA_STATEMENTS) {
-    await db.execAsync(statement);
-  }
+  await applySchemaAndMigrations(db);
   dbInstance = db;
   return db;
 }

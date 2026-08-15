@@ -4,7 +4,7 @@
 // `node` — no Expo/native runtime needed. Never imported by app code.
 import { DatabaseSync } from 'node:sqlite';
 import type { SqlDatabase } from './types';
-import { SCHEMA_STATEMENTS } from '../schema';
+import { applySchemaAndMigrations } from '../schema';
 
 export async function openNodeSqliteDb(path: string): Promise<SqlDatabase> {
   const raw = new DatabaseSync(path);
@@ -32,9 +32,7 @@ export async function openNodeSqliteDb(path: string): Promise<SqlDatabase> {
     },
   };
 
-  for (const statement of SCHEMA_STATEMENTS) {
-    await db.execAsync(statement);
-  }
+  await applySchemaAndMigrations(db);
 
   return db;
 }

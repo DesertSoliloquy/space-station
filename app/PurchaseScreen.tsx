@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, Image, Modal, Platform, Pressable, ScrollView, SectionList, StyleSheet, Text, ToastAndroid, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAudioPlayer } from 'expo-audio';
 import { EQUIPMENT_CATALOG, AI_LOGISTICS_TIERS, type EquipmentCatalogEntry, type PurchaseCategory } from '../engine/equipmentCatalog';
 import { EQUIPMENT_IMAGES, AI_LOGISTICS_IMAGE } from './equipmentArt';
 import { SUITE_IMAGES } from './suiteArt';
 import { ALL_SUITE_NUMBERS, SUITE_PURCHASE_COST, SUITE_WEEKLY_MAINTENANCE, SUITE_WEEKLY_RENTAL_RATE } from '../engine/suites';
 import { GRUBSTAKE_TIERS, type GrubstakeTier } from '../engine/prospecting';
-import { LANDSCAPE_IMAGE_ASPECT_RATIO } from './imageAspectRatio';
 import { useGameStore } from '../store/gameStore';
 import type { SqlDatabase } from '../data/sqlite/types';
 import type { OrbitalSuite, SuiteNumber } from '../types';
@@ -48,115 +49,209 @@ const CATEGORY_ORDER: PurchaseCategory[] = [
   'small-craft-bay',
 ];
 
+type PurchaseRow =
+  | { kind: 'suite'; suiteNumber: SuiteNumber }
+  | { kind: 'prospecting' }
+  | { kind: 'equipment'; entry: EquipmentCatalogEntry }
+  | { kind: 'ai-logistics' };
+
+function rowKey(row: PurchaseRow): string {
+  switch (row.kind) {
+    case 'suite':
+      return `suite-${row.suiteNumber}`;
+    case 'prospecting':
+      return 'prospecting';
+    case 'equipment':
+      return `equipment-${row.entry.slug}`;
+    case 'ai-logistics':
+      return 'ai-logistics';
+  }
+}
+
 // space-station-phase6a-purchasing.md: the equipment purchase screen. "Set"
 // categories (farming-equipment, medical-supplies-set, security-*,
 // food-water, it-server-set per the naming convention doc) show every
 // variant for the player to pick from; everything else shows one
 // (randomly chosen) variant, per the manifest's existing rule.
 export default function PurchaseScreen({ visible, db, treasury, orbitalSuites, onClose }: PurchaseScreenProps) {
+  const insets = useSafeAreaInsets();
   const buyEquipment = useGameStore((s) => s.buyEquipment);
   const buyAiLogistics = useGameStore((s) => s.buyAiLogistics);
   const buySuite = useGameStore((s) => s.buySuite);
   const grubstakeProspector = useGameStore((s) => s.grubstakeProspector);
+  const [zoomedImage, setZoomedImage] = useState<number | null>(null);
+  const pingPlayer = useAudioPlayer(require('../assets/sounds/ping.wav'));
 
-  const handleBuy = async (slug: string, variantIndex: number, quantity: number) => {
-    const error = await buyEquipment(db, slug, variantIndex, quantity);
-    if (error) Alert.alert('Cannot buy', error);
+  // Confirms a successful purchase: a short toast (the only lightweight,
+  // reliably-rendering notice mechanism available here — this session has
+  // already found several custom-overlay rendering bugs on real Android
+  // hardware, so a native OS-level toast is deliberately preferred over
+  // another hand-rolled banner component) plus a "ping" sound.
+  // ToastAndroid is Android-only, which matches this project's Android-
+  // first scope (AGENTS.md — iOS deferred to Phase 10).
+  const notifyPurchase = (message: string) => {
+    if (Platform.OS === 'android') ToastAndroid.show(message, ToastAndroid.SHORT);
+    pingPlayer.seekTo(0);
+    pingPlayer.play();
+  };
+
+  // Every handler below is wrapped in try/catch rather than only checking
+  // the returned error string — an unhandled rejection from a thrown
+  // exception (e.g. a SQLite write failure) otherwise vanishes silently in
+  // a release build, with no crash and no visible feedback at all.
+  const handleBuy = async (slug: string, variantIndex: number, quantity: number, label: string) => {
+    try {
+      const error = await buyEquipment(db, slug, variantIndex, quantity);
+      if (error) Alert.alert('Cannot buy', error);
+      else notifyPurchase(`Purchased ${label} ×${quantity}`);
+    } catch (err) {
+      Alert.alert('Purchase failed', err instanceof Error ? err.message : String(err));
+    }
   };
 
   const handleBuyAiLogistics = async (weeks: 1 | 4 | 12) => {
-    const error = await buyAiLogistics(db, weeks);
-    if (error) Alert.alert('Cannot buy', error);
+    try {
+      const error = await buyAiLogistics(db, weeks);
+      if (error) Alert.alert('Cannot buy', error);
+      else notifyPurchase(`AI logistics contract purchased (${weeks} wk)`);
+    } catch (err) {
+      Alert.alert('Purchase failed', err instanceof Error ? err.message : String(err));
+    }
   };
 
   const handleBuySuite = async (suiteNumber: SuiteNumber) => {
-    const error = await buySuite(db, suiteNumber);
-    if (error) Alert.alert('Cannot buy', error);
+    try {
+      const error = await buySuite(db, suiteNumber);
+      if (error) Alert.alert('Cannot buy', error);
+      else notifyPurchase(`Orbital Suite ${suiteNumber} purchased`);
+    } catch (err) {
+      Alert.alert('Purchase failed', err instanceof Error ? err.message : String(err));
+    }
   };
 
   const handleGrubstake = async (tier: GrubstakeTier) => {
-    const error = await grubstakeProspector(db, tier);
-    if (error) Alert.alert('Cannot grubstake', error);
+    try {
+      const error = await grubstakeProspector(db, tier);
+      if (error) Alert.alert('Cannot grubstake', error);
+      else notifyPurchase('Prospector grubstaked');
+    } catch (err) {
+      Alert.alert('Grubstake failed', err instanceof Error ? err.message : String(err));
+    }
   };
+
+  // A plain ScrollView here previously kept every card (and every large
+  // image on it — suites, equipment "set" strips, thumbLarge images) always
+  // mounted at once, for as long as the Purchase screen stayed open.
+  // Android's native image decoder has a hard bitmap-memory-pool cap, and
+  // scrolling far enough through the full catalog reliably ran it dry —
+  // images further down the list simply stopped rendering. SectionList
+  // virtualizes: rows scrolled off-screen actually unmount, letting that
+  // memory get reclaimed, the same way any long image-heavy list needs to
+  // work on Android.
+  const sections: { title: string; data: PurchaseRow[] }[] = [
+    {
+      title: 'Orbital Suites',
+      data: ALL_SUITE_NUMBERS.map((suiteNumber) => ({ kind: 'suite' as const, suiteNumber })),
+    },
+    { title: 'Prospecting', data: [{ kind: 'prospecting' as const }] },
+    ...CATEGORY_ORDER.map((category) => {
+      const items = EQUIPMENT_CATALOG.filter((e) => e.category === category);
+      if (items.length === 0 && category !== 'it-services') return null;
+      const data: PurchaseRow[] = items.map((entry) => ({ kind: 'equipment' as const, entry }));
+      if (category === 'it-services') data.push({ kind: 'ai-logistics' as const });
+      return { title: CATEGORY_LABELS[category], data };
+    }).filter((s): s is { title: string; data: PurchaseRow[] } => s !== null),
+  ];
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={styles.screen}>
+      <View
+        style={[
+          styles.screen,
+          { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right },
+        ]}
+      >
         <View style={styles.header}>
           <Text style={styles.title}>Purchase Equipment</Text>
           <Text style={styles.treasury}>${treasury.toLocaleString()}</Text>
         </View>
-        <ScrollView contentContainerStyle={styles.content}>
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Orbital Suites</Text>
-            {ALL_SUITE_NUMBERS.map((suiteNumber) => (
-              <SuiteCard
-                key={suiteNumber}
-                suiteNumber={suiteNumber}
-                owned={orbitalSuites.find((s) => s.suiteNumber === suiteNumber) ?? null}
-                treasury={treasury}
-                onBuy={handleBuySuite}
-              />
-            ))}
-          </View>
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Prospecting</Text>
-            <ProspectingCard treasury={treasury} onGrubstake={handleGrubstake} />
-          </View>
-          {CATEGORY_ORDER.map((category) => {
-            const items = EQUIPMENT_CATALOG.filter((e) => e.category === category);
-            if (items.length === 0 && category !== 'it-services') return null;
-            return (
-              <View key={category} style={styles.section}>
-                <Text style={styles.sectionTitle}>{CATEGORY_LABELS[category]}</Text>
-                {items.map((entry) => (
-                  <EquipmentCard key={entry.slug} entry={entry} treasury={treasury} onBuy={handleBuy} />
-                ))}
-                {category === 'it-services' && (
-                  <AiLogisticsCard treasury={treasury} onBuy={handleBuyAiLogistics} />
-                )}
-              </View>
-            );
-          })}
-        </ScrollView>
+        <SectionList
+          sections={sections}
+          keyExtractor={rowKey}
+          contentContainerStyle={styles.content}
+          renderSectionHeader={({ section }) => <Text style={styles.sectionTitle}>{section.title}</Text>}
+          renderItem={({ item }) => {
+            switch (item.kind) {
+              case 'suite':
+                return (
+                  <SuiteCard
+                    suiteNumber={item.suiteNumber}
+                    owned={orbitalSuites.find((s) => s.suiteNumber === item.suiteNumber) ?? null}
+                    treasury={treasury}
+                    onBuy={handleBuySuite}
+                    onZoom={setZoomedImage}
+                  />
+                );
+              case 'prospecting':
+                return <ProspectingCard treasury={treasury} onGrubstake={handleGrubstake} />;
+              case 'equipment':
+                return <EquipmentCard entry={item.entry} treasury={treasury} onBuy={handleBuy} onZoom={setZoomedImage} />;
+              case 'ai-logistics':
+                return <AiLogisticsCard treasury={treasury} onBuy={handleBuyAiLogistics} onZoom={setZoomedImage} />;
+            }
+          }}
+          // Off-screen images can be released more eagerly than the
+          // (generous, list-of-text-rows-oriented) RN defaults, since each
+          // row here is one or more large decoded bitmaps rather than text.
+          windowSize={2}
+          maxToRenderPerBatch={3}
+          updateCellsBatchingPeriod={50}
+          removeClippedSubviews
+        />
         <Pressable style={styles.closeButton} onPress={onClose}>
           <Text style={styles.closeButtonText}>Close</Text>
         </Pressable>
-      </View>
-    </Modal>
-  );
-}
-
-// Full-aspect-ratio zoomed view — the "set" thumb strip only ever shows
-// small 90x60 selectable thumbnails, so this is the only place a player
-// can actually see one of those images at real size. Explicit numeric
-// width/height (not a CSS `aspectRatio` style) — aspectRatio on an <Image>
-// inside a transparent Modal's flex:1 root didn't get bounded correctly
-// and rendered the image oversized, bleeding off-screen. Same "compute
-// literal pixel dimensions" approach as app/StationRender.tsx's SVG ring
-// reveal, for the same reason: flexbox-relative sizing isn't reliable
-// here, but plain arithmetic from useWindowDimensions is.
-//
-// Sized to fit inside BOTH the window's width and height, not width alone
-// — filling the full window width and deriving height from the aspect
-// ratio works in portrait (tall screen, height to spare), but in
-// landscape the window is wide and short, so a width-only height
-// calculation overflows well past the actual screen height.
-function ImageZoomModal({ source, onClose }: { source: number | null; onClose: () => void }) {
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const widthConstrainedHeight = windowWidth / LANDSCAPE_IMAGE_ASPECT_RATIO;
-  const fitsWithinWindowHeight = widthConstrainedHeight <= windowHeight;
-  const imageWidth = fitsWithinWindowHeight ? windowWidth : windowHeight * LANDSCAPE_IMAGE_ASPECT_RATIO;
-  const imageHeight = fitsWithinWindowHeight ? widthConstrainedHeight : windowHeight;
-
-  return (
-    <Modal visible={source !== null} animationType="fade" transparent onRequestClose={onClose}>
-      <View style={styles.zoomOverlay}>
-        <Pressable style={styles.zoomBackButton} onPress={onClose}>
-          <Text style={styles.zoomBackButtonText}>‹ Back</Text>
-        </Pressable>
-        {source !== null && (
-          <Image source={source} style={{ width: imageWidth, height: imageHeight, alignSelf: 'center' }} resizeMode="contain" />
+        {/* Full-aspect-ratio zoomed view, rendered as a plain absolutely-
+            positioned overlay within this same (already-open) Modal rather
+            than as a second, nested <Modal> — the "set" thumb strip only
+            ever shows small 90x60 selectable thumbnails, so this is the
+            only place a player can actually see one of those images at
+            real size.
+            Rendered as a sibling inside this same (already-open) Modal
+            rather than a second nested Modal — that was one of several
+            theories chased before an onError handler surfaced the real
+            cause: Android's native image decoder (Fresco) has a hard
+            bitmap-memory-pool cap, and this app's many large WebP images
+            fill it close to the ceiling over a real play session. A
+            near-full-screen decode didn't fit in the little headroom
+            left and failed natively with no JS exception — invisible
+            until onError below caught it. Fixed by capping this view's
+            size well under full-screen (see zoomImage in styles) so its
+            decode request is a fraction of what it was. onError stays as
+            a safety net in case an even longer session or a lower-memory
+            device runs the pool dry again. */}
+        {zoomedImage !== null && (
+          <View style={styles.zoomOverlay}>
+            <Pressable style={styles.zoomBackButton} onPress={() => setZoomedImage(null)}>
+              <Text style={styles.zoomBackButtonText}>‹ Back</Text>
+            </Pressable>
+            <Image
+              source={zoomedImage}
+              style={styles.zoomImage}
+              resizeMode="contain"
+              onError={() => {
+                // Dismiss first: leaving zoomedImage set kept this opaque,
+                // full-screen overlay mounted with nothing but the Back
+                // button reachable — every other tap (including Buy) was
+                // silently swallowed by it until Back was tapped explicitly.
+                setZoomedImage(null);
+                Alert.alert(
+                  'Image unavailable',
+                  'Not enough memory to display this image right now — try closing and reopening the Purchase screen.'
+                );
+              }}
+            />
+          </View>
         )}
       </View>
     </Modal>
@@ -167,16 +262,17 @@ function EquipmentCard({
   entry,
   treasury,
   onBuy,
+  onZoom,
 }: {
   entry: EquipmentCatalogEntry;
   treasury: number;
-  onBuy: (slug: string, variantIndex: number, quantity: number) => void;
+  onBuy: (slug: string, variantIndex: number, quantity: number, label: string) => void;
+  onZoom: (image: number) => void;
 }) {
   const images = EQUIPMENT_IMAGES[entry.slug] ?? [];
   const [randomVariant] = useState(() => Math.floor(Math.random() * images.length));
   const [selectedVariant, setSelectedVariant] = useState(entry.displayMode === 'set' ? 0 : randomVariant);
   const [quantity, setQuantity] = useState(1);
-  const [zoomedImage, setZoomedImage] = useState<number | null>(null);
 
   const totalCost = entry.unitPrice * quantity;
   const affordable = treasury >= totalCost;
@@ -191,7 +287,7 @@ function EquipmentCard({
               key={i}
               onPress={() => {
                 setSelectedVariant(i);
-                setZoomedImage(image);
+                onZoom(image);
               }}
             >
               <Image
@@ -203,11 +299,10 @@ function EquipmentCard({
           ))}
         </ScrollView>
       ) : (
-        <Pressable onPress={() => setZoomedImage(images[selectedVariant])}>
+        <Pressable onPress={() => onZoom(images[selectedVariant])}>
           <Image source={images[selectedVariant]} style={styles.thumbLarge} resizeMode="contain" />
         </Pressable>
       )}
-      <ImageZoomModal source={zoomedImage} onClose={() => setZoomedImage(null)} />
       <Text style={styles.cardPrice}>${entry.unitPrice.toLocaleString()} each</Text>
       <View style={styles.buyRow}>
         <View style={styles.stepper}>
@@ -220,9 +315,8 @@ function EquipmentCard({
           </Pressable>
         </View>
         <Pressable
-          disabled={!affordable}
           style={[styles.buyButton, !affordable && styles.buyButtonDisabled]}
-          onPress={() => onBuy(entry.slug, selectedVariant, quantity)}
+          onPress={() => onBuy(entry.slug, selectedVariant, quantity, entry.label)}
         >
           <Text style={styles.buyButtonText}>Buy (${totalCost.toLocaleString()})</Text>
         </Pressable>
@@ -234,26 +328,24 @@ function EquipmentCard({
 function AiLogisticsCard({
   treasury,
   onBuy,
+  onZoom,
 }: {
   treasury: number;
   onBuy: (weeks: 1 | 4 | 12) => void;
+  onZoom: (image: number) => void;
 }) {
-  const [zoomedImage, setZoomedImage] = useState<number | null>(null);
-
   return (
     <View style={styles.card}>
       <Text style={styles.cardLabel}>AI Logistics Contract</Text>
-      <Pressable onPress={() => setZoomedImage(AI_LOGISTICS_IMAGE)}>
+      <Pressable onPress={() => onZoom(AI_LOGISTICS_IMAGE)}>
         <Image source={AI_LOGISTICS_IMAGE} style={styles.thumbLarge} resizeMode="contain" />
       </Pressable>
-      <ImageZoomModal source={zoomedImage} onClose={() => setZoomedImage(null)} />
       <View style={styles.tierRow}>
         {AI_LOGISTICS_TIERS.map((tier) => {
           const affordable = treasury >= tier.price;
           return (
             <Pressable
               key={tier.weeks}
-              disabled={!affordable}
               style={[styles.tierButton, !affordable && styles.buyButtonDisabled]}
               onPress={() => onBuy(tier.weeks)}
             >
@@ -289,7 +381,6 @@ function ProspectingCard({
           return (
             <Pressable
               key={info.tier}
-              disabled={!affordable}
               style={[styles.tierButton, !affordable && styles.buyButtonDisabled]}
               onPress={() => onGrubstake(info.tier)}
             >
@@ -311,23 +402,23 @@ function SuiteCard({
   owned,
   treasury,
   onBuy,
+  onZoom,
 }: {
   suiteNumber: SuiteNumber;
   owned: OrbitalSuite | null;
   treasury: number;
   onBuy: (suiteNumber: SuiteNumber) => void;
+  onZoom: (image: number) => void;
 }) {
   const affordable = treasury >= SUITE_PURCHASE_COST;
   const status = !owned ? 'Not owned' : owned.occupied ? 'Occupied' : 'Vacant';
-  const [zoomedImage, setZoomedImage] = useState<number | null>(null);
 
   return (
     <View style={styles.suiteCard}>
       <Text style={styles.cardLabel}>Orbital Suite {suiteNumber}</Text>
-      <Pressable onPress={() => setZoomedImage(SUITE_IMAGES[suiteNumber])}>
+      <Pressable onPress={() => onZoom(SUITE_IMAGES[suiteNumber])}>
         <Image source={SUITE_IMAGES[suiteNumber]} style={styles.thumbLarge} resizeMode="contain" />
       </Pressable>
-      <ImageZoomModal source={zoomedImage} onClose={() => setZoomedImage(null)} />
       <Text style={styles.suiteDescription}>{SUITE_DESCRIPTIONS[suiteNumber]}</Text>
       <Text style={styles.cardPrice}>
         ${SUITE_WEEKLY_RENTAL_RATE[suiteNumber].toLocaleString()}/week rental — $
@@ -337,7 +428,6 @@ function SuiteCard({
         <Text style={styles.suiteStatus}>{status}</Text>
         {!owned && (
           <Pressable
-            disabled={!affordable}
             style={[styles.buyButton, !affordable && styles.buyButtonDisabled]}
             onPress={() => onBuy(suiteNumber)}
           >
@@ -376,15 +466,13 @@ const styles = StyleSheet.create({
   content: {
     padding: 20,
   },
-  section: {
-    marginBottom: 24,
-  },
   sectionTitle: {
     fontFamily: 'Orbitron_600SemiBold',
     color: '#4ea8de',
     fontSize: 13,
     letterSpacing: 1.5,
     textTransform: 'uppercase',
+    marginTop: 14,
     marginBottom: 10,
   },
   card: {
@@ -521,9 +609,33 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   zoomOverlay: {
-    flex: 1,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     backgroundColor: '#000',
     justifyContent: 'center',
+    alignItems: 'center',
+  },
+  // Deliberately short of the full screen (not just cosmetic padding):
+  // Android's native image decoder (Fresco) has a hard bitmap-memory-pool
+  // cap, and after a real play session this app's many large WebP images
+  // fill it close to the ceiling. Decode target size scales with rendered
+  // area, so a near-full-screen zoom (previously width/height: '100%')
+  // requested a decode that didn't fit in the little headroom left,
+  // failing with a native "Pool hard cap violation" — invisible to JS (no
+  // thrown error) until an onError handler surfaced the real message.
+  // 65% linear (~42% area) balances that against the view being large
+  // enough to actually call "zoomed in" — a first pass at 55% survived
+  // roughly a dozen taps in a row before running out again, so this is a
+  // real ceiling on a memory-constrained device, not a one-time fix; the
+  // Purchase screen's own baseline footprint (list virtualization window,
+  // and the always-resident ring renders behind every modal) was tightened
+  // alongside this to buy back some of that headroom.
+  zoomImage: {
+    width: '65%',
+    height: '65%',
   },
   zoomBackButton: {
     position: 'absolute',

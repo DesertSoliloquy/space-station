@@ -22,6 +22,9 @@ interface StationRow {
   orbital_decay_rate: number;
   towel_review_story_fired: number;
   fidgewick_toxic_discovery_fired: number;
+  celebrity_review_shuffle_queue_json: string;
+  tourist_review_shuffle_queue_json: string;
+  next_union_negotiation_date: string;
 }
 
 function fromRow(row: StationRow): Station {
@@ -46,6 +49,9 @@ function fromRow(row: StationRow): Station {
     orbitalDecayRate: row.orbital_decay_rate,
     towelReviewStoryFired: row.towel_review_story_fired === 1,
     fidgewickToxicDiscoveryFired: row.fidgewick_toxic_discovery_fired === 1,
+    celebrityReviewShuffleQueue: JSON.parse(row.celebrity_review_shuffle_queue_json),
+    touristReviewShuffleQueue: JSON.parse(row.tourist_review_shuffle_queue_json),
+    nextUnionNegotiationDate: row.next_union_negotiation_date,
   };
 }
 
@@ -61,8 +67,9 @@ export async function saveStation(db: SqlDatabase, station: Station): Promise<vo
       treasury, debt_interest_rate, inflation_index, wage_multiplier, reputation_global,
       hub_flying_lessons_unlocked, mass_balance, total_angular_momentum,
       orbital_altitude, orbital_period, orbital_decay_rate, towel_review_story_fired,
-      fidgewick_toxic_discovery_fired
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      fidgewick_toxic_discovery_fired, celebrity_review_shuffle_queue_json, tourist_review_shuffle_queue_json,
+      next_union_negotiation_date
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       name = excluded.name,
       station_director_name = excluded.station_director_name,
@@ -82,7 +89,10 @@ export async function saveStation(db: SqlDatabase, station: Station): Promise<vo
       orbital_period = excluded.orbital_period,
       orbital_decay_rate = excluded.orbital_decay_rate,
       towel_review_story_fired = excluded.towel_review_story_fired,
-      fidgewick_toxic_discovery_fired = excluded.fidgewick_toxic_discovery_fired`,
+      fidgewick_toxic_discovery_fired = excluded.fidgewick_toxic_discovery_fired,
+      celebrity_review_shuffle_queue_json = excluded.celebrity_review_shuffle_queue_json,
+      tourist_review_shuffle_queue_json = excluded.tourist_review_shuffle_queue_json,
+      next_union_negotiation_date = excluded.next_union_negotiation_date`,
     [
       station.id,
       station.name,
@@ -104,6 +114,9 @@ export async function saveStation(db: SqlDatabase, station: Station): Promise<vo
       station.orbitalDecayRate,
       station.towelReviewStoryFired ? 1 : 0,
       station.fidgewickToxicDiscoveryFired ? 1 : 0,
+      JSON.stringify(station.celebrityReviewShuffleQueue),
+      JSON.stringify(station.touristReviewShuffleQueue),
+      station.nextUnionNegotiationDate,
     ]
   );
 }

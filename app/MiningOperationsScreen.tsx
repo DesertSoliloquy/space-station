@@ -1,4 +1,5 @@
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SaveGame, Ship } from '../types';
 import { PROPELLANT_REQUIREMENT, type MiningDestination } from '../engine/mining';
 import { getInventoryQuantity } from '../engine/inventory';
@@ -17,6 +18,7 @@ const OUTBOUND_STATUSES = new Set(['outbound-luna', 'outbound-belt', 'mining-lun
 const INBOUND_STATUSES = new Set(['inbound-luna', 'inbound-belt']);
 
 export default function MiningOperationsScreen({ visible, db, save, onClose }: MiningOperationsScreenProps) {
+  const insets = useSafeAreaInsets();
   const dispatchShip = useGameStore((s) => s.dispatchShip);
 
   const miningShips = save.ships.filter((s) => s.type === 'mining');
@@ -30,13 +32,22 @@ export default function MiningOperationsScreen({ visible, db, save, onClose }: M
   const leadTanks = getInventoryQuantity(save.stationInventory, PROPELLANT_REQUIREMENT.belt.itemType);
 
   const handleDispatch = async (shipId: string, destination: MiningDestination) => {
-    const error = await dispatchShip(db, shipId, destination);
-    if (error) Alert.alert('Cannot dispatch', error);
+    try {
+      const error = await dispatchShip(db, shipId, destination);
+      if (error) Alert.alert('Cannot dispatch', error);
+    } catch (err) {
+      Alert.alert('Dispatch failed', err instanceof Error ? err.message : String(err));
+    }
   };
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={styles.screen}>
+      <View
+        style={[
+          styles.screen,
+          { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right },
+        ]}
+      >
         <View style={styles.header}>
           <Text style={styles.title}>Mining Operations</Text>
           <Text style={styles.treasury}>${save.station.treasury.toLocaleString()}</Text>

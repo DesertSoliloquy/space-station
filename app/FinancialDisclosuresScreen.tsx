@@ -1,4 +1,5 @@
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SaveGame, FactionName } from '../types';
 
 interface FinancialDisclosuresScreenProps {
@@ -28,6 +29,7 @@ const FACTION_LABELS: Record<FactionName, string> = {
 // against rivals." A lightweight comparison display, not a simulated
 // rival economy — per space-station-phase7b-events-factions.md.
 export default function FinancialDisclosuresScreen({ visible, save, onClose }: FinancialDisclosuresScreenProps) {
+  const insets = useSafeAreaInsets();
   const thisWeekIncome = save.budgetLedger
     .filter((e) => e.date === save.station.currentDate && e.direction === 'income')
     .reduce((sum, e) => sum + e.amount, 0);
@@ -40,7 +42,12 @@ export default function FinancialDisclosuresScreen({ visible, save, onClose }: F
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={styles.screen}>
+      <View
+        style={[
+          styles.screen,
+          { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right },
+        ]}
+      >
         <View style={styles.header}>
           <Text style={styles.title}>Financial Disclosures</Text>
         </View>
