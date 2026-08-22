@@ -1,7 +1,14 @@
+import { useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SaveGame, Ship } from '../types';
-import { PROPELLANT_REQUIREMENT, type MiningDestination } from '../engine/mining';
+import {
+  PROPELLANT_REQUIREMENT,
+  MINING_CRAFT_PRICE,
+  MAX_TRANSPORTS_BY_DIFFICULTY,
+  WORN_MINING_CRAFT_SELL_VALUE,
+  isMiningShipType,
+} from '../engine/mining';
 import { getInventoryQuantity } from '../engine/inventory';
 import { formatShipDisplayName } from '../engine/shipNames';
 import { useGameStore } from '../store/gameStore';
@@ -20,23 +27,58 @@ const INBOUND_STATUSES = new Set(['inbound-luna', 'inbound-belt']);
 export default function MiningOperationsScreen({ visible, db, save, onClose }: MiningOperationsScreenProps) {
   const insets = useSafeAreaInsets();
   const dispatchShip = useGameStore((s) => s.dispatchShip);
+  const buyMiningCraft = useGameStore((s) => s.buyMiningCraft);
+  const sellMiningCraft = useGameStore((s) => s.sellMiningCraft);
+  const [lunaQuantity, setLunaQuantity] = useState(1);
+  const [beltQuantity, setBeltQuantity] = useState(1);
 
-  const miningShips = save.ships.filter((s) => s.type === 'mining');
+  const miningShips = save.ships.filter((s) => isMiningShipType(s.type));
+  // "Total transports owned" excludes sold craft — those are no longer
+  // part of the fleet, just a historical row kept for the id/loop record
+  // (mining-operations.md section 5).
+  const ownedShips = miningShips.filter((s) => s.status !== 'sold');
   const docked = miningShips.filter((s) => s.status === 'docked');
   const outbound = miningShips.filter((s) => OUTBOUND_STATUSES.has(s.status));
   const inbound = miningShips.filter((s) => INBOUND_STATUSES.has(s.status));
+  const worn = miningShips.filter((s) => s.status === 'worn');
   const inboundValue = inbound.reduce((sum, s) => sum + (s.estimatedCargoValue ?? 0), 0);
   const totalLoopsCompleted = miningShips.reduce((sum, s) => sum + s.commerceLoopsCompleted, 0);
 
   const waterTanks = getInventoryQuantity(save.stationInventory, PROPELLANT_REQUIREMENT.luna.itemType);
   const leadTanks = getInventoryQuantity(save.stationInventory, PROPELLANT_REQUIREMENT.belt.itemType);
 
-  const handleDispatch = async (shipId: string, destination: MiningDestination) => {
+  const maxTransports = MAX_TRANSPORTS_BY_DIFFICULTY[save.station.difficulty];
+  const atFleetCap = maxTransports !== null && ownedShips.length >= maxTransports;
+
+  const handleDispatch = async (shipId: string) => {
     try {
-      const error = await dispatchShip(db, shipId, destination);
+      const error = await dispatchShip(db, shipId);
       if (error) Alert.alert('Cannot dispatch', error);
     } catch (err) {
       Alert.alert('Dispatch failed', err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleBuyMiningCraft = async (destination: 'luna' | 'belt', quantity: number) => {
+    try {
+      for (let i = 0; i < quantity; i++) {
+        const error = await buyMiningCraft(db, destination);
+        if (error) {
+          Alert.alert('Cannot buy', error);
+          return;
+        }
+      }
+    } catch (err) {
+      Alert.alert('Purchase failed', err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleSell = async (shipId: string) => {
+    try {
+      const error = await sellMiningCraft(db, shipId);
+      if (error) Alert.alert('Cannot sell', error);
+    } catch (err) {
+      Alert.alert('Sale failed', err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -55,14 +97,42 @@ export default function MiningOperationsScreen({ visible, db, save, onClose }: M
 
         <ScrollView contentContainerStyle={styles.content}>
           <Section title="Fleet summary">
-            <StatRow label="Total transports" value={String(miningShips.length)} />
+            <StatRow
+              label="Total transports owned"
+              value={maxTransports !== null ? `${ownedShips.length} / ${maxTransports}` : String(ownedShips.length)}
+            />
             <StatRow label="Docked" value={String(docked.length)} />
             <StatRow label="Outbound / mining" value={String(outbound.length)} />
             <StatRow label="Inbound" value={String(inbound.length)} />
+            <StatRow label="Worn (eligible for sale)" value={String(worn.length)} />
             <StatRow label="Commerce loops completed" value={totalLoopsCompleted.toLocaleString()} />
             <StatRow label="Inbound cargo value (est.)" value={`$${Math.round(inboundValue).toLocaleString()}`} />
             <StatRow label="Water propellant tanks" value={String(waterTanks)} />
             <StatRow label="Lead-208 propellant tanks" value={String(leadTanks)} />
+          </Section>
+
+          <Section title="Buy mining craft">
+            {/* space-station-mining-operations.md section 4a — a craft's
+                destination is now fixed at purchase time. */}
+            {atFleetCap && (
+              <Text style={styles.emptyHint}>Fleet is at its maximum of {maxTransports} transports for this difficulty.</Text>
+            )}
+            <View style={styles.buyCraftRow}>
+              <BuyCraftControl
+                label="Luna mining craft"
+                price={MINING_CRAFT_PRICE}
+                quantity={lunaQuantity}
+                onChangeQuantity={setLunaQuantity}
+                onBuy={() => handleBuyMiningCraft('luna', lunaQuantity)}
+              />
+              <BuyCraftControl
+                label="Belt mining craft"
+                price={MINING_CRAFT_PRICE}
+                quantity={beltQuantity}
+                onChangeQuantity={setBeltQuantity}
+                onBuy={() => handleBuyMiningCraft('belt', beltQuantity)}
+              />
+            </View>
           </Section>
 
           <Section title="Docked transports">
@@ -73,15 +143,40 @@ export default function MiningOperationsScreen({ visible, db, save, onClose }: M
                 <View key={ship.id} style={styles.shipCard}>
                   <Text style={styles.shipName}>{formatShipDisplayName(ship.idInteger, ship.callsign)}</Text>
                   <Text style={styles.shipDetail}>
+                    {ship.type === 'luna-mining-craft' ? 'Luna craft' : 'Belt craft'} —{' '}
                     {ship.commerceLoopsCompleted} loop(s) completed — $
                     {Math.round(ship.lifetimeValueDelivered).toLocaleString()} lifetime
                   </Text>
                   <View style={styles.dispatchRow}>
-                    <Pressable style={styles.dispatchButton} onPress={() => handleDispatch(ship.id, 'luna')}>
-                      <Text style={styles.dispatchButtonText}>Dispatch to Luna</Text>
+                    <Pressable style={styles.dispatchButton} onPress={() => handleDispatch(ship.id)}>
+                      <Text style={styles.dispatchButtonText}>
+                        Dispatch to {ship.type === 'luna-mining-craft' ? 'Luna' : 'Belt'}
+                      </Text>
                     </Pressable>
-                    <Pressable style={styles.dispatchButton} onPress={() => handleDispatch(ship.id, 'belt')}>
-                      <Text style={styles.dispatchButtonText}>Dispatch to Belt</Text>
+                  </View>
+                </View>
+              ))
+            )}
+          </Section>
+
+          <Section title="Worn transports — eligible for sale">
+            {/* space-station-mining-operations.md section 5 — a transport
+                that reached its commerce-loop wear threshold, offered here
+                at its depreciated value rather than re-dispatchable. */}
+            {worn.length === 0 ? (
+              <Text style={styles.emptyHint}>No worn transports currently.</Text>
+            ) : (
+              worn.map((ship) => (
+                <View key={ship.id} style={styles.shipCard}>
+                  <Text style={styles.shipName}>{formatShipDisplayName(ship.idInteger, ship.callsign)}</Text>
+                  <Text style={styles.shipDetail}>
+                    {ship.type === 'luna-mining-craft' ? 'Luna craft' : 'Belt craft'} —{' '}
+                    {ship.commerceLoopsCompleted} loop(s) completed — $
+                    {Math.round(ship.lifetimeValueDelivered).toLocaleString()} lifetime
+                  </Text>
+                  <View style={styles.dispatchRow}>
+                    <Pressable style={styles.dispatchButton} onPress={() => handleSell(ship.id)}>
+                      <Text style={styles.dispatchButtonText}>Sell (${WORN_MINING_CRAFT_SELL_VALUE.toLocaleString()})</Text>
                     </Pressable>
                   </View>
                 </View>
@@ -111,6 +206,39 @@ export default function MiningOperationsScreen({ visible, db, save, onClose }: M
         </Pressable>
       </View>
     </Modal>
+  );
+}
+
+function BuyCraftControl({
+  label,
+  price,
+  quantity,
+  onChangeQuantity,
+  onBuy,
+}: {
+  label: string;
+  price: number;
+  quantity: number;
+  onChangeQuantity: (quantity: number) => void;
+  onBuy: () => void;
+}) {
+  return (
+    <View style={styles.buyCraftCard}>
+      <Text style={styles.shipName}>{label}</Text>
+      <Text style={styles.shipDetail}>${price.toLocaleString()} each</Text>
+      <View style={styles.stepper}>
+        <Pressable style={styles.stepperButton} onPress={() => onChangeQuantity(Math.max(1, quantity - 1))}>
+          <Text style={styles.stepperButtonText}>-</Text>
+        </Pressable>
+        <Text style={styles.stepperValue}>{quantity}</Text>
+        <Pressable style={styles.stepperButton} onPress={() => onChangeQuantity(quantity + 1)}>
+          <Text style={styles.stepperButtonText}>+</Text>
+        </Pressable>
+      </View>
+      <Pressable style={styles.dispatchButton} onPress={onBuy}>
+        <Text style={styles.dispatchButtonText}>Buy (${(price * quantity).toLocaleString()})</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -248,6 +376,45 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 13,
     fontWeight: '600',
+  },
+  buyCraftRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  buyCraftCard: {
+    flex: 1,
+    borderColor: '#2a3444',
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 12,
+  },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    marginVertical: 10,
+  },
+  stepperButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 6,
+    borderColor: '#2a3444',
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperButtonText: {
+    color: '#e8f4ff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  stepperValue: {
+    color: '#e8f4ff',
+    fontSize: 15,
+    fontWeight: '600',
+    minWidth: 20,
+    textAlign: 'center',
   },
   closeButton: {
     borderTopColor: '#1a2231',

@@ -3,9 +3,31 @@
 // database I/O — screens never touch SQLite directly (per the architecture
 // in space-station-phase1-data-model.md section 1).
 import type { SqlDatabase } from './sqlite/types';
-import type { SaveGame } from '../types';
+import type { SaveGame, StationEnergy, Difficulty } from '../types';
 import * as repo from './repositories';
 import { SCHEMA_STATEMENTS } from './schema';
+
+// Duplicated from engine/energy.ts's STARTING_PV_ARRAY_CAPACITY /
+// STARTING_SOLAR_FILL_BY_DIFFICULTY rather than imported — data/ stays
+// DB-only with no engine/ dependency, matching this project's one-way
+// layering (UI -> store -> data, store -> engine). Only used as a
+// fallback for saves that predate the station_energy table; see below.
+const FALLBACK_STARTING_PV_ARRAY_CAPACITY = 200;
+const FALLBACK_STARTING_SOLAR_FILL_BY_DIFFICULTY: Record<Difficulty, number> = {
+  easy: 0.6,
+  moderate: 0.5,
+  hard: 0.4,
+};
+
+// Same UUID-v4-shaped generator as engine/id.ts's generateId, duplicated
+// for the same data/-stays-DB-only reason as the constants above.
+function generateFallbackId(): string {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
 
 const ALL_TABLE_NAMES = SCHEMA_STATEMENTS.map((stmt) => stmt.match(/CREATE TABLE IF NOT EXISTS (\w+)/)?.[1]).filter(
   (name): name is string => !!name
@@ -37,6 +59,22 @@ export async function loadSaveGame(db: SqlDatabase): Promise<SaveGame | null> {
   const spindle = await repo.getSpindle(db);
   const gameClock = await repo.getGameClock(db);
   if (!station || !spindle || !gameClock) return null;
+
+  // station_energy is a brand-new table (space-station-content-design.md
+  // Part 3) — an existing on-device save has the table (CREATE TABLE IF
+  // NOT EXISTS in schema.ts) but no row in it, since nothing ever wrote
+  // one. Unlike station/spindle/gameClock above, a missing row here must
+  // NOT be treated as "no save exists" (that would erase existing
+  // progress) — fall back to the same starting values a new game would get.
+  const loadedStationEnergy = await repo.getStationEnergy(db);
+  const stationEnergy: StationEnergy =
+    loadedStationEnergy ?? {
+      id: generateFallbackId(),
+      pvArrayCapacity: FALLBACK_STARTING_PV_ARRAY_CAPACITY,
+      lagrangeCapacity: 0,
+      solarFillPercent: FALLBACK_STARTING_SOLAR_FILL_BY_DIFFICULTY[station.difficulty],
+      shortfallPenaltyPercent: 0,
+    };
 
   const [
     rings,
@@ -87,6 +125,7 @@ export async function loadSaveGame(db: SqlDatabase): Promise<SaveGame | null> {
   return {
     station,
     spindle,
+    stationEnergy,
     rings,
     crewLeaders,
     crewPools,
@@ -135,6 +174,7 @@ export async function persistSaveGame(db: SqlDatabase, save: SaveGame): Promise<
 async function persistSaveGameUnwrapped(db: SqlDatabase, save: SaveGame): Promise<void> {
   await repo.saveStation(db, save.station);
   await repo.saveSpindle(db, save.spindle);
+  await repo.saveStationEnergy(db, save.stationEnergy);
   await repo.saveGameClock(db, save.gameClock);
 
   for (const ring of save.rings) await repo.saveRing(db, ring);

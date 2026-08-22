@@ -6,10 +6,10 @@ import { openNodeSqliteDb } from '../data/sqlite/nodeSqliteDriver';
 import { createNewGame } from '../engine/newGame';
 import { runWeeklyTick } from '../engine/tick';
 import { buyEquipment } from '../engine/purchasing';
-import { dispatchShip, LOOP_DURATIONS } from '../engine/mining';
+import { dispatchShip, buyMiningCraft, isMiningShipType, LOOP_DURATIONS } from '../engine/mining';
 import { getInventoryQuantity } from '../engine/inventory';
 import { persistSaveGame, loadSaveGame } from '../data/saveGame';
-import type { SaveGame } from '../types';
+import type { SaveGame, Ship } from '../types';
 
 const DB_PATH = './scripts/.verify-phase6b.sqlite';
 
@@ -35,13 +35,36 @@ async function main() {
   });
 
   console.log('\n--- Starting fleet seeded per mining-operations.md section 6 (moderate) ---');
-  const miningShips = save.ships.filter((s) => s.type === 'mining');
+  const miningShips = save.ships.filter((s) => isMiningShipType(s.type));
   assert(miningShips.length === 10, 'moderate difficulty seeds 10 mining transports total');
   assert(miningShips.filter((s) => s.status === 'docked').length === 4, '4 docked at game start');
   assert(miningShips.filter((s) => s.status === 'outbound-luna').length === 2, '2 outbound-luna at game start');
   assert(miningShips.filter((s) => s.status === 'outbound-belt').length === 1, '1 outbound-belt at game start');
   assert(miningShips.filter((s) => s.status === 'inbound-luna').length === 2, '2 inbound-luna at game start');
   assert(miningShips.filter((s) => s.status === 'inbound-belt').length === 1, '1 inbound-belt at game start');
+
+  console.log('\n--- Luna/Belt craft-type split (mining-operations.md section 4a) ---');
+  assert(
+    miningShips.filter((s) => s.status === 'outbound-luna').every((s) => s.type === 'luna-mining-craft'),
+    'every outbound-luna ship is type luna-mining-craft'
+  );
+  assert(
+    miningShips.filter((s) => s.status === 'outbound-belt').every((s) => s.type === 'belt-mining-craft'),
+    'every outbound-belt ship is type belt-mining-craft'
+  );
+  assert(
+    miningShips.filter((s) => s.status === 'inbound-luna').every((s) => s.type === 'luna-mining-craft'),
+    'every inbound-luna ship is type luna-mining-craft'
+  );
+  assert(
+    miningShips.filter((s) => s.status === 'inbound-belt').every((s) => s.type === 'belt-mining-craft'),
+    'every inbound-belt ship is type belt-mining-craft'
+  );
+  const dockedFleet = miningShips.filter((s) => s.status === 'docked');
+  assert(
+    dockedFleet.some((s) => s.type === 'luna-mining-craft') && dockedFleet.some((s) => s.type === 'belt-mining-craft'),
+    'the docked starting fleet contains both craft types (roughly even split)'
+  );
   const inboundLuna = miningShips.filter((s) => s.status === 'inbound-luna');
   assert(
     inboundLuna.every((s) => s.weeksUntilArrival !== null && s.weeksUntilArrival >= 1 && s.weeksUntilArrival <= LOOP_DURATIONS.luna.inbound),
@@ -57,10 +80,10 @@ async function main() {
   assert(save.mineralMarket.every((m) => m.currentPrice === 1), 'every mineral starts at baseline price 1.0');
 
   console.log('\n--- Dispatch blocked without propellant (addendum stop-fix trigger) ---');
-  const dockedShip = save.ships.find((s) => s.type === 'mining' && s.status === 'docked')!;
+  const dockedShip = save.ships.find((s) => s.type === 'luna-mining-craft' && s.status === 'docked')!;
   const waterBefore = getInventoryQuantity(save.stationInventory, 'propellant-tank-water');
   assert(waterBefore === 0, 'no water tanks in stock at game start');
-  const blockedLuna = dispatchShip(save, dockedShip.id, 'luna');
+  const blockedLuna = dispatchShip(save, dockedShip.id);
   assert(blockedLuna.error !== null, 'dispatching to Luna without water tanks is blocked');
   assert(blockedLuna.error!.includes('water'), 'the block message names the required type (water)');
   assert(blockedLuna.error!.includes('2'), 'the block message names the required quantity (2)');
@@ -80,7 +103,7 @@ async function main() {
   assert(getInventoryQuantity(save.stationInventory, 'propellant-tank-water') === 3, '3 water tanks now in stock');
 
   const treasuryBeforeDispatch = save.station.treasury;
-  const lunaDispatch = dispatchShip(save, dockedShip.id, 'luna');
+  const lunaDispatch = dispatchShip(save, dockedShip.id);
   assert(lunaDispatch.error === null, 'dispatching to Luna now succeeds');
   save = lunaDispatch.save;
   assert(save.station.treasury === treasuryBeforeDispatch, 'dispatch itself does not touch the treasury (propellant, not cash, is consumed)');
@@ -92,15 +115,24 @@ async function main() {
   assert(dispatchedShip.status === 'outbound-luna', 'ship transitioned to outbound-luna');
   assert(dispatchedShip.weeksUntilArrival === LOOP_DURATIONS.luna.outbound, 'weeksUntilArrival set to the Luna outbound duration');
 
+  console.log('\n--- Non-mining ship types can never be dispatched on a mining run ---');
+  // dispatchShip no longer takes a destination — it's derived from the
+  // ship's own type, so there's no mismatched-destination call to even
+  // attempt. A fresh game only ever seeds mining craft, so a non-mining
+  // ship is constructed here rather than relying on one existing organically.
+  const syntheticNonMiningShip: Ship = { ...dockedShip, id: 'non-mining-test-ship', type: 'earth-transport' };
+  const rejected = dispatchShip({ ...save, ships: [...save.ships, syntheticNonMiningShip] }, syntheticNonMiningShip.id);
+  assert(rejected.error !== null, 'dispatching a non-mining ship type is rejected');
+
   console.log('\n--- Belt dispatch requires lead-208, independently of water stock ---');
-  const dockedShip2 = save.ships.find((s) => s.type === 'mining' && s.status === 'docked')!;
-  const blockedBelt = dispatchShip(save, dockedShip2.id, 'belt');
+  const dockedShip2 = save.ships.find((s) => s.type === 'belt-mining-craft' && s.status === 'docked')!;
+  const blockedBelt = dispatchShip(save, dockedShip2.id);
   assert(blockedBelt.error !== null, 'Belt dispatch is blocked with 0 lead-208 tanks, even though water tanks are in stock');
   assert(blockedBelt.error!.includes('lead-208'), 'the block message names lead-208');
   const buyLead = buyEquipment(save, 'propellant-tank-lead208', 0, 2);
   assert(buyLead.error === null, 'buying 2 lead-208 tanks succeeds');
   save = buyLead.save;
-  const beltDispatch = dispatchShip(save, dockedShip2.id, 'belt');
+  const beltDispatch = dispatchShip(save, dockedShip2.id);
   assert(beltDispatch.error === null, 'Belt dispatch now succeeds');
   save = beltDispatch.save;
   assert(
@@ -169,6 +201,33 @@ async function main() {
     'each mineral accumulated one price-history point per tick'
   );
 
+  console.log('\n--- Buying mining craft (mining-operations.md section 4a) ---');
+  const fleetSizeBeforePurchase = save.ships.length;
+  const treasuryBeforePurchase = save.station.treasury;
+  const lunaPurchase = buyMiningCraft(save, 'luna');
+  assert(lunaPurchase.error === null, 'buying a Luna mining craft succeeds with a healthy treasury');
+  save = lunaPurchase.save;
+  assert(save.ships.length === fleetSizeBeforePurchase + 1, 'fleet size increased by exactly 1');
+  const newLunaCraft = save.ships[save.ships.length - 1];
+  assert(newLunaCraft.type === 'luna-mining-craft', 'the purchased craft has type luna-mining-craft');
+  assert(newLunaCraft.status === 'docked', 'the purchased craft starts docked');
+  assert(save.station.treasury === treasuryBeforePurchase - 120_000_000, 'treasury drops by exactly $120,000,000');
+  assert(
+    save.ships.filter((s) => s.idInteger === newLunaCraft.idInteger).length === 1,
+    'the new craft got a fresh, unique idInteger (not reused from the existing fleet)'
+  );
+
+  const beltPurchase = buyMiningCraft(save, 'belt');
+  assert(beltPurchase.error === null, 'buying a Belt mining craft succeeds');
+  save = beltPurchase.save;
+  const newBeltCraft = save.ships[save.ships.length - 1];
+  assert(newBeltCraft.type === 'belt-mining-craft', 'the purchased craft has type belt-mining-craft');
+
+  console.log('\n--- Restricted spending blocks mining craft purchases while treasury is negative ---');
+  const brokeSave: SaveGame = { ...save, station: { ...save.station, treasury: -1_000_000 } };
+  assert(buyMiningCraft(brokeSave, 'luna').error !== null, 'Luna craft purchase is blocked while treasury is negative');
+  assert(buyMiningCraft(brokeSave, 'belt').error !== null, 'Belt craft purchase is blocked while treasury is negative');
+
   console.log('\n--- Persisting and reloading through SQLite ---');
   const db = await openNodeSqliteDb(DB_PATH);
   await persistSaveGame(db, save);
@@ -185,6 +244,8 @@ async function main() {
       getInventoryQuantity(save.stationInventory, 'propellant-tank-water'),
     'propellant tank quantity round-trips'
   );
+  const reloadedNewLunaCraft = reloaded.ships.find((s) => s.idInteger === newLunaCraft.idInteger);
+  assert(reloadedNewLunaCraft?.type === 'luna-mining-craft', "the purchased craft's type round-trips through SQLite");
 
   console.log('\nAll Phase 6b checks passed.');
 }

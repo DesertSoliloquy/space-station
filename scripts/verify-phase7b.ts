@@ -265,7 +265,10 @@ async function main() {
   // reasons unrelated to what this test is checking.
   const seizureTestSave: SaveGame = {
     ...save,
-    ships: [...save.ships, { ...save.ships.find((sh) => sh.type === 'mining')!, id: 'seizure-test-ship', status: 'docked' }],
+    ships: [
+      ...save.ships,
+      { ...save.ships.find((sh) => sh.type === 'luna-mining-craft' || sh.type === 'belt-mining-craft')!, id: 'seizure-test-ship', status: 'docked' },
+    ],
   };
   const seizureRoll = (() => {
     const original = Math.random;

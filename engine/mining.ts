@@ -1,12 +1,60 @@
 // Mining commerce-loop engine — space-station-mining-operations.md and
 // space-station-phase6b-mining-market.md, with the destination-locked
 // propellant rule from space-station-phase6b-addendum-propellant.md.
-import type { SaveGame, Ship, MineralMarket, MineralType, BudgetLedgerEntry, StationLogEntry, Difficulty } from '../types';
+import type { SaveGame, Ship, ShipType, MineralMarket, MineralType, BudgetLedgerEntry, StationLogEntry, StationInventoryItem, Difficulty } from '../types';
 import { generateId } from './id';
 import { getInventoryQuantity, consumeInventoryQuantity } from './inventory';
-import { formatShipDisplayName } from './shipNames';
+import { formatShipDisplayName, generateShipCallsign } from './shipNames';
+import { isRestrictedSpending, RESTRICTED_SPENDING_MESSAGE } from './economy';
 
 export type MiningDestination = 'luna' | 'belt';
+
+// space-station-mining-operations.md section 4a — a craft's destination is
+// fixed at the type level.
+export const MINING_SHIP_TYPE_BY_DESTINATION: Record<MiningDestination, ShipType> = {
+  luna: 'luna-mining-craft',
+  belt: 'belt-mining-craft',
+};
+
+export function destinationForMiningShipType(type: ShipType): MiningDestination | null {
+  if (type === 'luna-mining-craft') return 'luna';
+  if (type === 'belt-mining-craft') return 'belt';
+  return null;
+}
+
+export function isMiningShipType(type: ShipType): boolean {
+  return type === 'luna-mining-craft' || type === 'belt-mining-craft';
+}
+
+// economics.md section 4 — same price for both craft types.
+export const MINING_CRAFT_PRICE = 120_000_000;
+
+// space-station-mining-operations.md section 5 — "Transport wear and
+// retirement." A transport whose commerceLoopsCompleted reaches this
+// threshold is flagged 'worn' on its next arrival instead of returning to
+// 'docked', and becomes sellable rather than re-dispatchable.
+export const WEAR_THRESHOLD_LOOPS: Record<Difficulty, number> = {
+  easy: 400,
+  moderate: 360,
+  hard: 330,
+};
+
+// section 5's "Max transports" column — null means unlimited (Easy).
+// Enforced as a combined cap across both craft types, since the doc gives
+// one figure per difficulty rather than splitting it by type.
+export const MAX_TRANSPORTS_BY_DIFFICULTY: Record<Difficulty, number | null> = {
+  easy: null,
+  moderate: 500,
+  hard: 400,
+};
+
+// economics.md section 14's sellable item pool: "Broken mining craft |
+// Salvage value | $8M–$35M." No per-ship purchase cost or age is tracked
+// on Ship (unlike StationInventoryItem, which has the fields the general
+// sell-price formula there needs), so this is a flat pacing choice at
+// roughly the middle of that stated range rather than a computed
+// depreciation.
+export const WORN_MINING_CRAFT_SELL_VALUE = 20_000_000;
 
 // space-station-mining-operations.md section 2 — full loop timeline. This
 // supersedes the single "Luna 3 weeks / Belt 12 weeks" trip-duration
@@ -64,10 +112,14 @@ export interface DispatchResult {
   error: string | null;
 }
 
-export function dispatchShip(save: SaveGame, shipId: string, destination: MiningDestination): DispatchResult {
+/** Destination is no longer a caller choice — a craft's type fixes its
+ * destination (space-station-mining-operations.md section 4a: "a Luna
+ * craft only ever launches to Luna, a Belt craft only to Belt"). */
+export function dispatchShip(save: SaveGame, shipId: string): DispatchResult {
   const ship = save.ships.find((s) => s.id === shipId);
   if (!ship) return { save, error: 'Ship not found.' };
-  if (ship.type !== 'mining') return { save, error: 'Only mining transports can be dispatched on a mining run.' };
+  const destination = destinationForMiningShipType(ship.type);
+  if (!destination) return { save, error: 'Only mining transports can be dispatched on a mining run.' };
   if (ship.status !== 'docked') return { save, error: 'This ship is not currently docked.' };
 
   const requirement = PROPELLANT_REQUIREMENT[destination];
@@ -97,6 +149,111 @@ export function dispatchShip(save: SaveGame, shipId: string, destination: Mining
   return {
     error: null,
     save: { ...save, ships: nextShips, stationInventory: consumeResult.items },
+  };
+}
+
+export interface MiningCraftPurchaseResult {
+  save: SaveGame;
+  error: string | null;
+}
+
+/** space-station-mining-operations.md section 4a — "Never actually
+ * specified until now." A purchased craft starts docked, ready to launch
+ * on a future tick. idInteger is unique across the whole fleet (not just
+ * mining craft), matching how engine/vacations.ts's dispatchVacation
+ * assigns ship ids. */
+export function buyMiningCraft(save: SaveGame, destination: MiningDestination): MiningCraftPurchaseResult {
+  const maxTransports = MAX_TRANSPORTS_BY_DIFFICULTY[save.station.difficulty];
+  if (maxTransports !== null) {
+    const ownedCount = save.ships.filter((s) => isMiningShipType(s.type) && s.status !== 'sold').length;
+    if (ownedCount >= maxTransports) {
+      return { save, error: `The fleet is at its maximum of ${maxTransports} mining craft for this difficulty.` };
+    }
+  }
+  if (isRestrictedSpending(save.station.treasury)) return { save, error: RESTRICTED_SPENDING_MESSAGE };
+  if (save.station.treasury < MINING_CRAFT_PRICE) {
+    const destLabel = destination === 'luna' ? 'Luna' : 'Belt';
+    return { save, error: `Cannot afford a ${destLabel} mining craft (costs $${MINING_CRAFT_PRICE.toLocaleString()}).` };
+  }
+
+  const nextIdInteger = save.ships.reduce((max, s) => Math.max(max, s.idInteger), 0) + 1;
+  const ship: Ship = {
+    id: generateId(),
+    type: MINING_SHIP_TYPE_BY_DESTINATION[destination],
+    status: 'docked',
+    location: 'docking-bay',
+    weeksUntilArrival: null,
+    assignedCrewLeaderId: null,
+    condition: 1,
+    cargo: {},
+    idInteger: nextIdInteger,
+    callsign: generateShipCallsign(),
+    commerceLoopsCompleted: 0,
+    lifetimeValueDelivered: 0,
+    firstLaunchDate: null,
+    estimatedCargoValue: null,
+    actualCargoValue: null,
+    fuelConsumedTotal: 0,
+  };
+
+  const ledgerEntry: BudgetLedgerEntry = {
+    id: generateId(),
+    date: save.station.currentDate,
+    category: 'mining-craft-purchase',
+    amount: MINING_CRAFT_PRICE,
+    direction: 'expense',
+    ringId: null,
+  };
+
+  return {
+    error: null,
+    save: {
+      ...save,
+      station: { ...save.station, treasury: save.station.treasury - MINING_CRAFT_PRICE },
+      ships: [...save.ships, ship],
+      budgetLedger: [...save.budgetLedger, ledgerEntry],
+    },
+  };
+}
+
+/** space-station-mining-operations.md section 5 — "On sale: the
+ * transport's database row is marked status: 'sold' rather than deleted —
+ * preserving the historical record for the lifetime Commerce Loop counter
+ * and any station log entries that reference its ID." */
+export function sellMiningCraft(save: SaveGame, shipId: string): MiningCraftPurchaseResult {
+  const ship = save.ships.find((s) => s.id === shipId);
+  if (!ship) return { save, error: 'Ship not found.' };
+  if (ship.status !== 'worn') return { save, error: 'Only a worn transport can be sold.' };
+
+  const nextShips = save.ships.map((s): Ship => (s.id === shipId ? { ...s, status: 'sold' } : s));
+  const displayName = formatShipDisplayName(ship.idInteger, ship.callsign);
+  const ledgerEntry: BudgetLedgerEntry = {
+    id: generateId(),
+    date: save.station.currentDate,
+    category: 'mining-craft-sale',
+    amount: WORN_MINING_CRAFT_SELL_VALUE,
+    direction: 'income',
+    ringId: null,
+  };
+  const logEntry: StationLogEntry = {
+    id: generateId(),
+    date: save.station.currentDate,
+    category: 'mining',
+    headline: `${displayName} sold`,
+    body: `${displayName} was sold for $${WORN_MINING_CRAFT_SELL_VALUE.toLocaleString()} after ${ship.commerceLoopsCompleted} commerce loops.`,
+    relatedEntityId: ship.id,
+    imageId: null,
+  };
+
+  return {
+    error: null,
+    save: {
+      ...save,
+      station: { ...save.station, treasury: save.station.treasury + WORN_MINING_CRAFT_SELL_VALUE },
+      ships: nextShips,
+      budgetLedger: [...save.budgetLedger, ledgerEntry],
+      stationLog: [...save.stationLog, logEntry],
+    },
   };
 }
 
@@ -191,6 +348,7 @@ export function advanceMiningFleet(
         treasuryDelta += saleValue;
         const destinationLabel = ship.status === 'inbound-luna' ? 'Luna' : 'the asteroid belt';
         const displayName = formatShipDisplayName(ship.idInteger, ship.callsign);
+        const nextLoopsCompleted = ship.commerceLoopsCompleted + 1;
         ledgerEntries.push({
           id: generateId(),
           date: nextDate,
@@ -208,13 +366,31 @@ export function advanceMiningFleet(
           relatedEntityId: ship.id,
           imageId: null,
         });
+
+        // space-station-mining-operations.md section 5 — checked on
+        // arrival (the only moment a transport would otherwise return to
+        // 'docked'), so a craft that just crossed the wear threshold is
+        // retired immediately rather than getting one more dispatch.
+        const worn = nextLoopsCompleted >= WEAR_THRESHOLD_LOOPS[difficulty];
+        if (worn) {
+          stationLogEntries.push({
+            id: generateId(),
+            date: nextDate,
+            category: 'mining',
+            headline: `${displayName} reaches retirement threshold`,
+            body: `${displayName} has completed ${nextLoopsCompleted} commerce loops and reached its retirement threshold — it may now be listed for sale.`,
+            relatedEntityId: ship.id,
+            imageId: null,
+          });
+        }
+
         return {
           ...ship,
-          status: 'docked',
+          status: worn ? 'worn' : 'docked',
           weeksUntilArrival: null,
           estimatedCargoValue: null,
           actualCargoValue: null,
-          commerceLoopsCompleted: ship.commerceLoopsCompleted + 1,
+          commerceLoopsCompleted: nextLoopsCompleted,
           lifetimeValueDelivered: ship.lifetimeValueDelivered + saleValue,
         };
       }
@@ -232,4 +408,49 @@ export function advanceMiningFleet(
 export function getDisplayCargoEstimate(actualCargoValue: number): number {
   const jitter = 1 + (Math.random() * 2 - 1) * 0.03;
   return actualCargoValue * jitter;
+}
+
+const OUTBOUND_OR_MINING_STATUSES = new Set(['outbound-luna', 'outbound-belt', 'mining-luna', 'mining-belt']);
+const INBOUND_STATUSES = new Set(['inbound-luna', 'inbound-belt']);
+
+/** space-station-mining-operations.md section 7 — the Transportation
+ * Director's live status report, given at every morning meeting.
+ * Rendered fresh from current state rather than stored as a StationLogEntry
+ * — unlike the financial-warning/energy-warning pattern (which fire
+ * conditionally and are worth a permanent log record), this is an
+ * unconditional weekly dashboard readout that would otherwise flood the
+ * station log with a near-identical entry every single week for the whole
+ * 100-year game. */
+export function buildTransportationDirectorBriefing(ships: Ship[], stationInventory: StationInventoryItem[]): string[] {
+  const miningShips = ships.filter((s) => isMiningShipType(s.type));
+  const docked = miningShips.filter((s) => s.status === 'docked');
+  const outbound = miningShips.filter((s) => OUTBOUND_OR_MINING_STATUSES.has(s.status));
+  const inbound = miningShips.filter((s) => INBOUND_STATUSES.has(s.status));
+  const inboundValue = inbound.reduce((sum, s) => sum + (s.estimatedCargoValue ?? 0), 0);
+  const worn = miningShips.filter((s) => s.status === 'worn');
+
+  const lines: string[] = [
+    `Station Director, we currently have ${docked.length} mining transports docked, ${outbound.length} outbound, and ${inbound.length} returning. Inbound cargo is estimated at $${Math.round(inboundValue).toLocaleString()}.`,
+  ];
+
+  if (worn.length > 0) {
+    lines.push(`${worn.length} transport(s) have reached retirement threshold and may be listed for sale.`);
+  }
+
+  const dockedLuna = docked.filter((s) => s.type === 'luna-mining-craft').length;
+  const dockedBelt = docked.filter((s) => s.type === 'belt-mining-craft').length;
+  const waterTanks = getInventoryQuantity(stationInventory, PROPELLANT_REQUIREMENT.luna.itemType);
+  const leadTanks = getInventoryQuantity(stationInventory, PROPELLANT_REQUIREMENT.belt.itemType);
+  const shortages: string[] = [];
+  if (dockedLuna > 0 && waterTanks < dockedLuna * PROPELLANT_REQUIREMENT.luna.count) {
+    shortages.push(`we have ${waterTanks} water tanks for ${dockedLuna} docked Luna transports`);
+  }
+  if (dockedBelt > 0 && leadTanks < dockedBelt * PROPELLANT_REQUIREMENT.belt.count) {
+    shortages.push(`${leadTanks} lead-208 tanks for ${dockedBelt} docked Belt transports`);
+  }
+  if (shortages.length > 0) {
+    lines.push(`Fuel reserves are low — ${shortages.join(', and ')}.`);
+  }
+
+  return lines;
 }

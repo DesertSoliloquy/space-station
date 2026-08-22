@@ -167,6 +167,10 @@ async function main() {
     'martian-mining-interference',
     'martian-research-interference',
     'science-patent',
+    // space-station-content-design.md Part 4.0 — vacation requests roll
+    // passively each tick, same as the Phase 7b faction events above.
+    'vacation-earth',
+    'vacation-luna',
   ]);
   const unexpectedTasks = save.morningMeetingTasks.filter((t) => !knownNonPhase7aSources.has(t.source));
   assert(unexpectedTasks.length === 0, "Phase 7a content never created a morning-meeting task itself (only Phase 7b's own sources appear)");

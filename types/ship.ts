@@ -8,7 +8,13 @@ export type ShipType =
   | 'outer-planet-transport'
   | 'supply-shuttle'
   | 'construction-repair'
-  | 'mining';
+  // space-station-mining-operations.md section 4a — "a different
+  // purchasable ship type from Luna craft, not the same ship sent to a
+  // different place." Replaces the old single generic 'mining' type; a
+  // craft's destination is now fixed at purchase time, not chosen per
+  // dispatch.
+  | 'luna-mining-craft'
+  | 'belt-mining-craft';
 
 // space-station-mining-operations.md section 9: mining transports cycle
 // through destination-specific phases rather than a single generic

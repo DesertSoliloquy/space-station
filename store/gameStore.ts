@@ -12,10 +12,20 @@ import { startRingConstruction as startRingConstructionEngine } from '../engine/
 import { generateTestTask, approveTask as approveTaskEngine, rejectTask as rejectTaskEngine } from '../engine/morningMeeting';
 import { buyEquipment as buyEquipmentEngine, buyAiLogistics as buyAiLogisticsEngine } from '../engine/purchasing';
 import { offerRaise as offerRaiseEngine } from '../engine/payroll';
-import { dispatchShip as dispatchShipEngine, type MiningDestination } from '../engine/mining';
+import {
+  dispatchShip as dispatchShipEngine,
+  buyMiningCraft as buyMiningCraftEngine,
+  sellMiningCraft as sellMiningCraftEngine,
+  type MiningDestination,
+} from '../engine/mining';
 import { buySuite as buySuiteEngine } from '../engine/suites';
 import { resolveNeighborStationFailure as resolveNeighborStationFailureEngine } from '../engine/factionEvents';
 import { grubstakeProspector as grubstakeProspectorEngine, type GrubstakeTier } from '../engine/prospecting';
+import {
+  buyPvArrayExpansion as buyPvArrayExpansionEngine,
+  buyLagrangeExpansion as buyLagrangeExpansionEngine,
+  buyGeneratorFuel as buyGeneratorFuelEngine,
+} from '../engine/energy';
 import type { AiLogisticsTier } from '../engine/equipmentCatalog';
 import type { SaveGame, RingType, SuiteNumber } from '../types';
 
@@ -61,8 +71,14 @@ interface GameStore {
   /** Offers a raise beyond inflation. Returns an error message on failure, null on success. */
   offerRaise: (db: SqlDatabase, raisePercent: number) => Promise<string | null>;
 
-  /** Dispatches a docked mining ship to Luna or the Belt. Returns an error message on failure, null on success. */
-  dispatchShip: (db: SqlDatabase, shipId: string, destination: MiningDestination) => Promise<string | null>;
+  /** Dispatches a docked mining ship — destination is fixed by its type. Returns an error message on failure, null on success. */
+  dispatchShip: (db: SqlDatabase, shipId: string) => Promise<string | null>;
+
+  /** Buys a new Luna or Belt mining craft (capital purchase). Returns an error message on failure, null on success. */
+  buyMiningCraft: (db: SqlDatabase, destination: MiningDestination) => Promise<string | null>;
+
+  /** Sells a worn mining craft at its depreciated value. Returns an error message on failure, null on success. */
+  sellMiningCraft: (db: SqlDatabase, shipId: string) => Promise<string | null>;
 
   /** Buys an orbital suite (capital purchase, one at a time). Returns an error message on failure, null on success. */
   buySuite: (db: SqlDatabase, suiteNumber: SuiteNumber) => Promise<string | null>;
@@ -72,6 +88,15 @@ interface GameStore {
 
   /** Grubstakes a prospector at the given tier, resolving the outcome immediately. Returns an error message on failure, null on success. */
   grubstakeProspector: (db: SqlDatabase, tier: GrubstakeTier) => Promise<string | null>;
+
+  /** Buys a repeatable PV array capacity expansion. Returns an error message on failure, null on success. */
+  buyPvArrayExpansion: (db: SqlDatabase) => Promise<string | null>;
+
+  /** Buys a repeatable Lagrange solar utility capacity expansion. Returns an error message on failure, null on success. */
+  buyLagrangeExpansion: (db: SqlDatabase) => Promise<string | null>;
+
+  /** Buys `quantity` units of generator fuel. Returns an error message on failure, null on success. */
+  buyGeneratorFuel: (db: SqlDatabase, quantity: number) => Promise<string | null>;
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
@@ -184,10 +209,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     return null;
   },
 
-  dispatchShip: async (db, shipId, destination) => {
+  dispatchShip: async (db, shipId) => {
     const { save } = get();
     if (!save) return 'No active game.';
-    const result = dispatchShipEngine(save, shipId, destination);
+    const result = dispatchShipEngine(save, shipId);
     if (result.error) return result.error;
     await persistSaveGame(db, result.save);
     set({ save: result.save });
@@ -218,6 +243,56 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const { save } = get();
     if (!save) return 'No active game.';
     const result = grubstakeProspectorEngine(save, tier);
+    if (result.error) return result.error;
+    await persistSaveGame(db, result.save);
+    set({ save: result.save });
+    return null;
+  },
+
+  buyPvArrayExpansion: async (db) => {
+    const { save } = get();
+    if (!save) return 'No active game.';
+    const result = buyPvArrayExpansionEngine(save);
+    if (result.error) return result.error;
+    await persistSaveGame(db, result.save);
+    set({ save: result.save });
+    return null;
+  },
+
+  buyLagrangeExpansion: async (db) => {
+    const { save } = get();
+    if (!save) return 'No active game.';
+    const result = buyLagrangeExpansionEngine(save);
+    if (result.error) return result.error;
+    await persistSaveGame(db, result.save);
+    set({ save: result.save });
+    return null;
+  },
+
+  buyGeneratorFuel: async (db, quantity) => {
+    const { save } = get();
+    if (!save) return 'No active game.';
+    const result = buyGeneratorFuelEngine(save, quantity);
+    if (result.error) return result.error;
+    await persistSaveGame(db, result.save);
+    set({ save: result.save });
+    return null;
+  },
+
+  buyMiningCraft: async (db, destination) => {
+    const { save } = get();
+    if (!save) return 'No active game.';
+    const result = buyMiningCraftEngine(save, destination);
+    if (result.error) return result.error;
+    await persistSaveGame(db, result.save);
+    set({ save: result.save });
+    return null;
+  },
+
+  sellMiningCraft: async (db, shipId) => {
+    const { save } = get();
+    if (!save) return 'No active game.';
+    const result = sellMiningCraftEngine(save, shipId);
     if (result.error) return result.error;
     await persistSaveGame(db, result.save);
     set({ save: result.save });

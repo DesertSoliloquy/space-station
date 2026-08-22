@@ -1,5 +1,6 @@
 export * from './stationRepo';
 export * from './spindleRepo';
+export * from './stationEnergyRepo';
 export * from './ringRepo';
 export * from './crewLeaderRepo';
 export * from './crewPoolRepo';

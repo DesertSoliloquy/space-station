@@ -15,8 +15,10 @@ export * from './suite';
 export * from './patent';
 export * from './refugee';
 export * from './alienDiscovery';
+export * from './energy';
 
 import type { Station, Spindle } from './station';
+import type { StationEnergy } from './energy';
 import type { Ring } from './ring';
 import type { CrewLeader, CrewPool, CrewSourceEvent } from './crew';
 import type { Ship } from './ship';
@@ -43,6 +45,7 @@ import type { AlienDiscovery } from './alienDiscovery';
 export interface SaveGame {
   station: Station;
   spindle: Spindle;
+  stationEnergy: StationEnergy;
   rings: Ring[];
   crewLeaders: CrewLeader[];
   crewPools: CrewPool[];

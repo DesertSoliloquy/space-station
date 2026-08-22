@@ -76,7 +76,8 @@ export const SHIP_WEEKLY_OPEX_ACTIVE: Record<ShipType, number> = {
   'outer-planet-transport': 4_200_000,
   'supply-shuttle': 380_000,
   'construction-repair': 210_000,
-  mining: 480_000,
+  'luna-mining-craft': 480_000,
+  'belt-mining-craft': 480_000,
 };
 
 export const SHIP_WEEKLY_OPEX_DOCKED: Record<ShipType, number> = {
@@ -87,7 +88,8 @@ export const SHIP_WEEKLY_OPEX_DOCKED: Record<ShipType, number> = {
   'outer-planet-transport': 140_000,
   'supply-shuttle': 22_000,
   'construction-repair': 15_000,
-  mining: 32_000,
+  'luna-mining-craft': 32_000,
+  'belt-mining-craft': 32_000,
 };
 
 const IDLE_SHIP_STATUSES = new Set(['under-repair', 'lost', 'worn', 'sold']);

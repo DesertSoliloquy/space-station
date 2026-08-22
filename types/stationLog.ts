@@ -31,7 +31,15 @@ export type StationLogCategory =
   // space-station-phase9-addendum-safety-net.md — the Commerce officer's
   // early debt-spiral warning (treasury below ~8 weeks of fixed costs),
   // informational only, not a task requiring approve/reject.
-  | 'financial-warning';
+  | 'financial-warning'
+  // space-station-content-design.md Part 3 — the Director of Engineering's
+  // early warning once the station is leaning on the backup generator and
+  // fuel reserves are running low, same informational-only pattern as
+  // financial-warning.
+  | 'energy-warning'
+  // space-station-content-design.md Part 4.0 — a vacationing crew leader's
+  // transport departing/returning.
+  | 'vacation';
 
 // space-station-phase7a-addendum-fidgewick.md — a slug into the relevant
 // art module (e.g. app/fidgewickArt.ts) identifying an illustration to

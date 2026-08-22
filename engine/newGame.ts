@@ -25,6 +25,7 @@ import { buildRingLeader, buildStationWideLeaders, seedRingCrewPool } from './or
 import { LOOP_DURATIONS, rollCargoValue } from './mining';
 import { generateShipCallsign } from './shipNames';
 import { ALL_SUITE_NUMBERS, STARTING_OCCUPIED_SUITE_COUNT, rollGuestStayWeeks } from './suites';
+import { STARTING_PV_ARRAY_CAPACITY, STARTING_SOLAR_FILL_BY_DIFFICULTY } from './energy';
 import type { OrbitalSuite } from '../types';
 
 const ALL_FACTION_NAMES: FactionName[] = [
@@ -175,15 +176,27 @@ const ALL_MINERAL_TYPES: MineralType[] = [
   'rare-earths',
 ];
 
+// space-station-mining-operations.md section 6's note on the craft-type
+// split: "the 'Docked' row... doesn't say how many of the docked craft are
+// Luna-type versus Belt-type. A roughly even split is reasonable... but
+// Claude Code should confirm this rather than assume if it matters for
+// save-compatibility" — no real player saves exist yet to be compatible
+// with, so proceeding with the doc's own suggested even split (alternating
+// by index) rather than pausing to ask.
 function buildStartingMiningFleet(difficulty: Difficulty, gameStartDate: string): Ship[] {
   const counts = STARTING_FLEET_COUNTS[difficulty];
   const ships: Ship[] = [];
   let nextIdInteger = 1;
 
-  const addShip = (status: ShipStatus, weeksUntilArrival: number | null, cargoValue: number | null) => {
+  const addShip = (
+    type: 'luna-mining-craft' | 'belt-mining-craft',
+    status: ShipStatus,
+    weeksUntilArrival: number | null,
+    cargoValue: number | null
+  ) => {
     ships.push({
       id: generateId(),
-      type: 'mining',
+      type,
       status,
       location: status === 'docked' ? 'docking-bay' : 'mining-route',
       weeksUntilArrival,
@@ -201,19 +214,21 @@ function buildStartingMiningFleet(difficulty: Difficulty, gameStartDate: string)
     });
   };
 
-  for (let i = 0; i < counts.docked; i++) addShip('docked', null, null);
-  for (let i = 0; i < counts.outboundLuna; i++) addShip('outbound-luna', LOOP_DURATIONS.luna.outbound, null);
-  for (let i = 0; i < counts.outboundBelt; i++) addShip('outbound-belt', LOOP_DURATIONS.belt.outbound, null);
+  for (let i = 0; i < counts.docked; i++) {
+    addShip(i % 2 === 0 ? 'luna-mining-craft' : 'belt-mining-craft', 'docked', null, null);
+  }
+  for (let i = 0; i < counts.outboundLuna; i++) addShip('luna-mining-craft', 'outbound-luna', LOOP_DURATIONS.luna.outbound, null);
+  for (let i = 0; i < counts.outboundBelt; i++) addShip('belt-mining-craft', 'outbound-belt', LOOP_DURATIONS.belt.outbound, null);
 
   // space-station-mining-operations.md section 6: "Inbound transports on
   // Easy and Moderate start at random points along their return journey."
   for (let i = 0; i < counts.inboundLuna; i++) {
     const weeksUntilArrival = 1 + Math.floor(Math.random() * LOOP_DURATIONS.luna.inbound);
-    addShip('inbound-luna', weeksUntilArrival, rollCargoValue('luna', difficulty));
+    addShip('luna-mining-craft', 'inbound-luna', weeksUntilArrival, rollCargoValue('luna', difficulty));
   }
   for (let i = 0; i < counts.inboundBelt; i++) {
     const weeksUntilArrival = 1 + Math.floor(Math.random() * LOOP_DURATIONS.belt.inbound);
-    addShip('inbound-belt', weeksUntilArrival, rollCargoValue('belt', difficulty));
+    addShip('belt-mining-craft', 'inbound-belt', weeksUntilArrival, rollCargoValue('belt', difficulty));
   }
 
   return ships;
@@ -284,6 +299,13 @@ export function createNewGame(options: NewGameOptions): SaveGame {
       newtonsRequired: 0,
       newtonsApplied: 0,
       newtonsRemainder: 0,
+    },
+    stationEnergy: {
+      id: generateId(),
+      pvArrayCapacity: STARTING_PV_ARRAY_CAPACITY,
+      lagrangeCapacity: 0,
+      solarFillPercent: STARTING_SOLAR_FILL_BY_DIFFICULTY[difficulty],
+      shortfallPenaltyPercent: 0,
     },
     rings,
     // The 3 mandatory rings are already active at game start, so they're

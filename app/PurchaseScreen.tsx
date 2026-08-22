@@ -8,6 +8,14 @@ import { SUITE_IMAGES } from './suiteArt';
 import { OUTER_PLANET_TRANSPORT_IMAGE } from './transportArt';
 import { ALL_SUITE_NUMBERS, SUITE_PURCHASE_COST, SUITE_WEEKLY_MAINTENANCE, SUITE_WEEKLY_RENTAL_RATE } from '../engine/suites';
 import { GRUBSTAKE_TIERS, type GrubstakeTier } from '../engine/prospecting';
+import {
+  PV_ARRAY_EXPANSION_COST,
+  PV_ARRAY_EXPANSION_EU,
+  LAGRANGE_EXPANSION_COST,
+  LAGRANGE_EXPANSION_EU,
+  GENERATOR_FUEL_UNIT_PRICE,
+  GENERATOR_FUEL_ENERGY_YIELD,
+} from '../engine/energy';
 import { useGameStore } from '../store/gameStore';
 import type { SqlDatabase } from '../data/sqlite/types';
 import type { OrbitalSuite, SuiteNumber } from '../types';
@@ -54,7 +62,10 @@ type PurchaseRow =
   | { kind: 'suite'; suiteNumber: SuiteNumber }
   | { kind: 'prospecting' }
   | { kind: 'equipment'; entry: EquipmentCatalogEntry }
-  | { kind: 'ai-logistics' };
+  | { kind: 'ai-logistics' }
+  | { kind: 'energy-pv' }
+  | { kind: 'energy-lagrange' }
+  | { kind: 'energy-fuel' };
 
 function rowKey(row: PurchaseRow): string {
   switch (row.kind) {
@@ -66,6 +77,12 @@ function rowKey(row: PurchaseRow): string {
       return `equipment-${row.entry.slug}`;
     case 'ai-logistics':
       return 'ai-logistics';
+    case 'energy-pv':
+      return 'energy-pv';
+    case 'energy-lagrange':
+      return 'energy-lagrange';
+    case 'energy-fuel':
+      return 'energy-fuel';
   }
 }
 
@@ -80,6 +97,9 @@ export default function PurchaseScreen({ visible, db, treasury, orbitalSuites, o
   const buyAiLogistics = useGameStore((s) => s.buyAiLogistics);
   const buySuite = useGameStore((s) => s.buySuite);
   const grubstakeProspector = useGameStore((s) => s.grubstakeProspector);
+  const buyPvArrayExpansion = useGameStore((s) => s.buyPvArrayExpansion);
+  const buyLagrangeExpansion = useGameStore((s) => s.buyLagrangeExpansion);
+  const buyGeneratorFuel = useGameStore((s) => s.buyGeneratorFuel);
   const [zoomedImage, setZoomedImage] = useState<number | null>(null);
   const pingPlayer = useAudioPlayer(require('../assets/sounds/ping.wav'));
 
@@ -140,6 +160,36 @@ export default function PurchaseScreen({ visible, db, treasury, orbitalSuites, o
     }
   };
 
+  const handleBuyPvArray = async () => {
+    try {
+      const error = await buyPvArrayExpansion(db);
+      if (error) Alert.alert('Cannot buy', error);
+      else notifyPurchase(`PV array expanded (+${PV_ARRAY_EXPANSION_EU} EU)`);
+    } catch (err) {
+      Alert.alert('Purchase failed', err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleBuyLagrange = async () => {
+    try {
+      const error = await buyLagrangeExpansion(db);
+      if (error) Alert.alert('Cannot buy', error);
+      else notifyPurchase(`Lagrange solar utility expanded (+${LAGRANGE_EXPANSION_EU} EU)`);
+    } catch (err) {
+      Alert.alert('Purchase failed', err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleBuyGeneratorFuel = async (quantity: number) => {
+    try {
+      const error = await buyGeneratorFuel(db, quantity);
+      if (error) Alert.alert('Cannot buy', error);
+      else notifyPurchase(`Generator fuel purchased ×${quantity}`);
+    } catch (err) {
+      Alert.alert('Purchase failed', err instanceof Error ? err.message : String(err));
+    }
+  };
+
   // A plain ScrollView here previously kept every card (and every large
   // image on it — suites, equipment "set" strips, thumbLarge images) always
   // mounted at once, for as long as the Purchase screen stayed open.
@@ -155,6 +205,10 @@ export default function PurchaseScreen({ visible, db, treasury, orbitalSuites, o
       data: ALL_SUITE_NUMBERS.map((suiteNumber) => ({ kind: 'suite' as const, suiteNumber })),
     },
     { title: 'Prospecting', data: [{ kind: 'prospecting' as const }] },
+    {
+      title: 'Energy',
+      data: [{ kind: 'energy-pv' as const }, { kind: 'energy-lagrange' as const }, { kind: 'energy-fuel' as const }],
+    },
     ...CATEGORY_ORDER.map((category) => {
       const items = EQUIPMENT_CATALOG.filter((e) => e.category === category);
       if (items.length === 0 && category !== 'it-services') return null;
@@ -199,6 +253,30 @@ export default function PurchaseScreen({ visible, db, treasury, orbitalSuites, o
                 return <EquipmentCard entry={item.entry} treasury={treasury} onBuy={handleBuy} onZoom={setZoomedImage} />;
               case 'ai-logistics':
                 return <AiLogisticsCard treasury={treasury} onBuy={handleBuyAiLogistics} onZoom={setZoomedImage} />;
+              case 'energy-pv':
+                return (
+                  <EnergyExpansionCard
+                    label="PV Array Expansion"
+                    description="Station-mounted solar panels — cheaper, but output rises and falls with solar/orbital conditions."
+                    cost={PV_ARRAY_EXPANSION_COST}
+                    euGained={PV_ARRAY_EXPANSION_EU}
+                    treasury={treasury}
+                    onBuy={handleBuyPvArray}
+                  />
+                );
+              case 'energy-lagrange':
+                return (
+                  <EnergyExpansionCard
+                    label="Lagrange Solar Utility"
+                    description="Solar collection at a Lagrange point — pricier, but steady, full-capacity output at all times."
+                    cost={LAGRANGE_EXPANSION_COST}
+                    euGained={LAGRANGE_EXPANSION_EU}
+                    treasury={treasury}
+                    onBuy={handleBuyLagrange}
+                  />
+                );
+              case 'energy-fuel':
+                return <GeneratorFuelCard treasury={treasury} onBuy={handleBuyGeneratorFuel} />;
             }
           }}
           // Off-screen images can be released more eagerly than the
@@ -355,6 +433,72 @@ function AiLogisticsCard({
             </Pressable>
           );
         })}
+      </View>
+    </View>
+  );
+}
+
+// space-station-content-design.md Part 3 — repeatable capacity expansions.
+// Text-only (no image) unlike the other cards here: neither the PV array
+// nor the Lagrange utility has commissioned art, so this deliberately
+// doesn't route through the generic EquipmentCard (which always renders an
+// Image).
+function EnergyExpansionCard({
+  label,
+  description,
+  cost,
+  euGained,
+  treasury,
+  onBuy,
+}: {
+  label: string;
+  description: string;
+  cost: number;
+  euGained: number;
+  treasury: number;
+  onBuy: () => void;
+}) {
+  const affordable = treasury >= cost;
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardLabel}>{label}</Text>
+      <Text style={styles.suiteDescription}>{description}</Text>
+      <Text style={styles.cardPrice}>+{euGained} EU capacity</Text>
+      <Pressable style={[styles.buyButton, !affordable && styles.buyButtonDisabled]} onPress={onBuy}>
+        <Text style={styles.buyButtonText}>Buy (${cost.toLocaleString()})</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+// Alien quark-gluon batteries reuse the existing Alien Energy Pod catalog
+// item (Power & Fuel category above) rather than a new entry here — see
+// engine/energy.ts.
+function GeneratorFuelCard({ treasury, onBuy }: { treasury: number; onBuy: (quantity: number) => void }) {
+  const [quantity, setQuantity] = useState(1);
+  const totalCost = GENERATOR_FUEL_UNIT_PRICE * quantity;
+  const affordable = treasury >= totalCost;
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardLabel}>Generator Fuel</Text>
+      <Text style={styles.suiteDescription}>
+        Powers the backup generator, the last-resort energy source once solar and battery supply fall short — each
+        unit covers {GENERATOR_FUEL_ENERGY_YIELD} EU of shortfall.
+      </Text>
+      <Text style={styles.cardPrice}>${GENERATOR_FUEL_UNIT_PRICE.toLocaleString()} each</Text>
+      <View style={styles.buyRow}>
+        <View style={styles.stepper}>
+          <Pressable style={styles.stepperButton} onPress={() => setQuantity((q) => Math.max(1, q - 1))}>
+            <Text style={styles.stepperButtonText}>-</Text>
+          </Pressable>
+          <Text style={styles.stepperValue}>{quantity}</Text>
+          <Pressable style={styles.stepperButton} onPress={() => setQuantity((q) => q + 1)}>
+            <Text style={styles.stepperButtonText}>+</Text>
+          </Pressable>
+        </View>
+        <Pressable style={[styles.buyButton, !affordable && styles.buyButtonDisabled]} onPress={() => onBuy(quantity)}>
+          <Text style={styles.buyButtonText}>Buy (${totalCost.toLocaleString()})</Text>
+        </Pressable>
       </View>
     </View>
   );

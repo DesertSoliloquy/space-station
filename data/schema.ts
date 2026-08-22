@@ -44,6 +44,14 @@ export const SCHEMA_STATEMENTS: string[] = [
     newtons_remainder REAL NOT NULL
   )`,
 
+  `CREATE TABLE IF NOT EXISTS station_energy (
+    id TEXT PRIMARY KEY,
+    pv_array_capacity REAL NOT NULL,
+    lagrange_capacity REAL NOT NULL,
+    solar_fill_percent REAL NOT NULL,
+    shortfall_penalty_percent REAL NOT NULL
+  )`,
+
   `CREATE TABLE IF NOT EXISTS rings (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -307,9 +315,11 @@ export const SCHEMA_STATEMENTS: string[] = [
 // this, an existing save missing a new column would fail the moment
 // something tries to read it (e.g. JSON.parse on an undefined column
 // value), and since that happens during initial load, the app never gets
-// past the loading screen at all. Each statement here should be an
-// idempotent `ALTER TABLE ... ADD COLUMN ...` for exactly one column
-// added after that table's original CREATE TABLE statement above.
+// past the loading screen at all. Each statement here is either an
+// idempotent `ALTER TABLE ... ADD COLUMN ...` for one column added after
+// that table's original CREATE TABLE statement above, or (for a value
+// change rather than a new column, like the ship-type reclassification
+// below) a plain `UPDATE` that naturally no-ops once already applied.
 export const MIGRATION_STATEMENTS: string[] = [
   `ALTER TABLE station ADD COLUMN celebrity_review_shuffle_queue_json TEXT NOT NULL DEFAULT '[]'`,
   `ALTER TABLE station ADD COLUMN tourist_review_shuffle_queue_json TEXT NOT NULL DEFAULT '[]'`,
@@ -318,6 +328,17 @@ export const MIGRATION_STATEMENTS: string[] = [
   // once migrated, rather than waiting another full year from whenever
   // they happen to update.
   `ALTER TABLE station ADD COLUMN next_union_negotiation_date TEXT NOT NULL DEFAULT '1970-01-01'`,
+  // space-station-mining-operations.md section 4a — the old generic
+  // 'mining' ShipType is retired in favor of 'luna-mining-craft' /
+  // 'belt-mining-craft'. Status already tells us which for any ship
+  // currently mid-loop; docked (and any terminal worn/sold) craft have no
+  // status hint, so they fall back to an even split by id_integer parity,
+  // the same "roughly even split" the doc itself suggests for the
+  // otherwise-ambiguous starting docked fleet.
+  `UPDATE ships SET type = 'luna-mining-craft' WHERE type = 'mining' AND status IN ('outbound-luna', 'mining-luna', 'inbound-luna')`,
+  `UPDATE ships SET type = 'belt-mining-craft' WHERE type = 'mining' AND status IN ('outbound-belt', 'mining-belt', 'inbound-belt')`,
+  `UPDATE ships SET type = 'luna-mining-craft' WHERE type = 'mining' AND id_integer % 2 = 0`,
+  `UPDATE ships SET type = 'belt-mining-craft' WHERE type = 'mining' AND id_integer % 2 = 1`,
 ];
 
 /** Applies every CREATE TABLE statement, then every migration — tolerating

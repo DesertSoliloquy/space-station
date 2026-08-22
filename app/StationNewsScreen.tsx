@@ -33,6 +33,8 @@ const CATEGORY_LABELS: Record<StationLogCategory, string> = {
   prospecting: 'Prospecting',
   'alien-discovery': 'Alien Discovery',
   'financial-warning': 'Financial Warning',
+  'energy-warning': 'Energy Warning',
+  vacation: 'Vacation',
 };
 
 // space-station-phase7a-newspaper.md: a Station News / Log screen showing

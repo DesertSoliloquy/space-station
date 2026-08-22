@@ -23,7 +23,13 @@ export type MorningMeetingTaskSource =
   // is always the "take the payout" branch.
   | 'prospecting-finders-keepers'
   | 'prospecting-bottled-voices'
-  | 'prospecting-foundling';
+  | 'prospecting-foundling'
+  // space-station-content-design.md Part 4.0 — a named CrewLeader requests
+  // an Earth or Luna vacation trip. Approving dispatches an Earth/Luna
+  // transport (ship types priced in economics.md section 4 but otherwise
+  // never given a gameplay function until this).
+  | 'vacation-earth'
+  | 'vacation-luna';
 
 // space-station-content-design.md section 1.3 / space-station-phase5-crew.md:
 // staff bring tasks with a cost/timeframe for the Station Director to

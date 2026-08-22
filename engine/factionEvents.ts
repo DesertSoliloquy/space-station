@@ -21,6 +21,7 @@ import type {
 import { generateId } from './id';
 import { addWeeks } from './gameDate';
 import { pickPatentForResearchInterference } from './patents';
+import { isMiningShipType } from './mining';
 import {
   MEGACORP_HELP_EVENTS,
   MEGACORP_HINDRANCE_EVENTS,
@@ -274,7 +275,7 @@ export function rollMiningCraftSeizure(save: SaveGame, nextDate: string): Seizur
   if (!rollChance(SEIZURE_CHANCE_PER_TICK)) return null;
   const martianFaction = save.factions.find((f) => f.name === 'martian-colonial-authority');
   if (!martianFaction) return null;
-  const dockedMiningShips = save.ships.filter((s) => s.type === 'mining' && s.status === 'docked');
+  const dockedMiningShips = save.ships.filter((s) => isMiningShipType(s.type) && s.status === 'docked');
   if (dockedMiningShips.length === 0) return null;
 
   const craftLost = Math.min(dockedMiningShips.length, Math.random() < 0.7 ? 1 : 2);

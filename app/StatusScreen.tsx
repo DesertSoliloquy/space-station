@@ -9,6 +9,8 @@ import { sortTaskQueue } from '../engine/morningMeeting';
 import { computeBiweeklyPayroll, getTotalCrewCount, isUnionNegotiationActive } from '../engine/payroll';
 import { getInventoryQuantity } from '../engine/inventory';
 import { getTotalTouristsOnStation } from '../engine/tourism';
+import { computeEnergyDemand, computePassiveEnergySupply, SHORTFALL_PENALTY_CAP } from '../engine/energy';
+import { isMiningShipType, buildTransportationDirectorBriefing } from '../engine/mining';
 import { useGameStore } from '../store/gameStore';
 import type { SqlDatabase } from '../data/sqlite/types';
 import StationRender from './StationRender';
@@ -63,7 +65,7 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
   const stationWorth =
     save.station.treasury + save.stationInventory.reduce((sum, item) => sum + item.currentSellValue, 0);
 
-  const miningShips = save.ships.filter((s) => s.type === 'mining');
+  const miningShips = save.ships.filter((s) => isMiningShipType(s.type));
   const dockedShips = miningShips.filter((s) => s.status === 'docked');
   const outboundShips = miningShips.filter((s) =>
     ['outbound-luna', 'outbound-belt', 'mining-luna', 'mining-belt'].includes(s.status)
@@ -113,6 +115,22 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
   const financialWarningsThisWeek = save.stationLog.filter(
     (e) => e.date === save.station.currentDate && e.category === 'financial-warning'
   );
+
+  // space-station-content-design.md Part 3 — same informational-only,
+  // current-week-filtered pattern as the financial warning above.
+  const energyWarningsThisWeek = save.stationLog.filter(
+    (e) => e.date === save.station.currentDate && e.category === 'energy-warning'
+  );
+
+  // space-station-mining-operations.md section 7 — the Transportation
+  // Director's live status report, given at every morning meeting (not a
+  // stored log entry — see engine/mining.ts's buildTransportationDirectorBriefing).
+  const transportationBriefing = buildTransportationDirectorBriefing(save.ships, save.stationInventory);
+
+  const alienPodCount = getInventoryQuantity(save.stationInventory, 'alien-energy-pod');
+  const generatorFuelOnHand = getInventoryQuantity(save.stationInventory, 'generator-fuel');
+  const energyDemand = computeEnergyDemand(save.rings, save.ships);
+  const energySupply = computePassiveEnergySupply(save.stationEnergy, alienPodCount);
 
   // space-station-content-design.md Part 4.1 — the neighbor-station
   // catastrophic-failure event is a real fund/decline decision, so it's
@@ -263,6 +281,14 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
       </Section>
 
       <Section title="Morning meeting">
+        <View style={styles.taskCard}>
+          <Text style={styles.taskTitle}>Transportation Director</Text>
+          {transportationBriefing.map((line, i) => (
+            <Text key={i} style={styles.taskDetail}>
+              {line}
+            </Text>
+          ))}
+        </View>
         <Pressable style={styles.debugButton} onPress={() => generateTestTask(db)}>
           <Text style={styles.debugButtonText}>Generate Test Task</Text>
         </Pressable>
@@ -337,6 +363,12 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
             <Text style={styles.taskDetail}>{entry.body}</Text>
           </View>
         ))}
+        {energyWarningsThisWeek.map((entry) => (
+          <View key={entry.id} style={styles.taskCard}>
+            <Text style={styles.taskTitle}>{entry.headline}</Text>
+            <Text style={styles.taskDetail}>{entry.body}</Text>
+          </View>
+        ))}
       </Section>
 
       <Section title="Station">
@@ -376,6 +408,24 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
         <StatField label="Food on hand" value={foodWaterOnHand.toLocaleString()} />
         <StatField label="Water on hand" value={foodWaterOnHand.toLocaleString()} />
         <StatField label="Fuel" value={fuelOnHand.toLocaleString()} />
+      </Section>
+
+      <Section title="Energy">
+        <StatField label="Weekly demand" value={`${Math.round(energyDemand)} EU`} />
+        <StatField label="Weekly supply (passive)" value={`${Math.round(energySupply)} EU`} />
+        <StatField label="PV array capacity" value={`${Math.round(save.stationEnergy.pvArrayCapacity)} EU`} />
+        <StatField label="Solar fill" value={`${Math.round(save.stationEnergy.solarFillPercent * 100)}%`} />
+        <StatField label="Lagrange utility capacity" value={`${Math.round(save.stationEnergy.lagrangeCapacity)} EU`} />
+        <StatField label="Alien energy pods owned" value={String(alienPodCount)} />
+        <StatField label="Generator fuel on hand" value={generatorFuelOnHand.toLocaleString()} />
+        <StatField
+          label="Shortfall penalty"
+          value={
+            save.stationEnergy.shortfallPenaltyPercent > 0
+              ? `${Math.round(save.stationEnergy.shortfallPenaltyPercent * 100)}% (cap ${Math.round(SHORTFALL_PENALTY_CAP * 100)}%)`
+              : 'None'
+          }
+        />
       </Section>
 
       <Section title="Fleet & suites">

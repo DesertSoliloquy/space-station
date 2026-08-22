@@ -28,6 +28,8 @@ import { generateId } from './id';
 import { advanceMiningFleet, driftMineralMarket } from './mining';
 import { advanceSuiteOccupancy, computeWeeklySuiteMaintenance, computeWeeklySuiteRentalIncome } from './suites';
 import { advanceTourism } from './tourism';
+import { advanceEnergy, scaleIncomeByPenalty } from './energy';
+import { rollVacationRequest, advanceVacationShips } from './vacations';
 import { generateStationNewsForTick, applyTowelStoryVacancy } from './stationNews';
 import {
   rollMegacorpHelp,
@@ -91,6 +93,21 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
   const mineralMarket = driftMineralMarket(save.mineralMarket, nextDate);
   const miningTick = advanceMiningFleet(save.ships, mineralMarket, save.station.difficulty, nextDate, beltYieldReductionPercent);
 
+  // space-station-content-design.md Part 3 — energy demand/supply, computed
+  // from `rings` (post ring-construction/tourism, pre-payroll) and last
+  // week's ship activity as a small-craft-draw proxy (see engine/energy.ts
+  // for why this can't wait for this week's dispatch/vacation events
+  // without a circular dependency). The resulting penalty is applied below
+  // to this week's tourism/mining income ledger entries — station-wide,
+  // since no per-ring "output" field exists to attach a per-ring penalty to.
+  const energyTick = advanceEnergy(rings, save.ships, save.stationEnergy, save.stationInventory, nextDate);
+
+  // space-station-content-design.md Part 4.0 — Earth/Luna vacation ships
+  // in transit count down and return the requesting leader to 'active'.
+  const vacationShipTick = advanceVacationShips(miningTick.ships, crewLeaders, nextDate);
+  const crewLeadersAfterVacation = vacationShipTick.crewLeaders;
+  const vacationTask = rollVacationRequest(crewLeadersAfterVacation, nextDate);
+
   const suiteOccupancyTick = advanceSuiteOccupancy(save.orbitalSuites, nextDate);
   const advancedSuites = suiteOccupancyTick.suites;
   const suiteMaintenance = computeWeeklySuiteMaintenance(advancedSuites);
@@ -113,7 +130,7 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
   let patents = save.patents;
   let events: StationEvent[] = save.events;
   let pendingFollowupsWithFaction = pendingLogFollowups;
-  let shipsAfterSeizure = miningTick.ships;
+  let shipsAfterSeizure = vacationShipTick.ships;
 
   const megacorpHelp = rollMegacorpHelp(nextDate);
   if (megacorpHelp) newTasks.push(megacorpHelp);
@@ -125,6 +142,7 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
   if (pirateBlackMarket) newTasks.push(pirateBlackMarket);
   const belterFriction = rollBelterFriction(nextDate);
   if (belterFriction) newTasks.push(belterFriction);
+  if (vacationTask) newTasks.push(vacationTask);
 
   if (save.station.difficulty === 'hard') {
     const miningInterference = rollMartianMiningInterference({ ...save, factions: save.factions }, nextDate);
@@ -188,6 +206,10 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
   const refugeeTick = advanceRefugeeGroups(save.refugeeGroups, crewPools, habitationRing?.id ?? null, nextDate);
   const crewPoolsAfterRefugees = refugeeTick.crewPools;
 
+  const miningIncomeScale = scaleIncomeByPenalty(miningTick.ledgerEntries, 'mining-income', energyTick.penaltyPercent);
+  const tourismIncomeScale = scaleIncomeByPenalty(tourismTick.ledgerEntries, 'tourism-income', energyTick.penaltyPercent);
+  const energyPenaltyTreasuryReduction = miningIncomeScale.treasuryReduction + tourismIncomeScale.treasuryReduction;
+
   const ledgerEntries: BudgetLedgerEntry[] = [
     {
       id: generateId(),
@@ -205,8 +227,8 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
       direction: 'expense',
       ringId: null,
     },
-    ...miningTick.ledgerEntries,
-    ...tourismTick.ledgerEntries,
+    ...miningIncomeScale.entries,
+    ...tourismIncomeScale.entries,
   ];
   if (suiteMaintenance > 0) {
     ledgerEntries.push({
@@ -295,7 +317,8 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     refugeeTick.reimbursementIncome +
     alienResearchIncome +
     miningTick.treasuryDelta +
-    tourismTick.treasuryDelta;
+    tourismTick.treasuryDelta -
+    energyPenaltyTreasuryReduction;
 
   // space-station-phase9-addendum-safety-net.md Part 1 — early warning,
   // informational only (fires every week the condition holds, same
@@ -342,7 +365,7 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
       gameCurrentDate: nextDate,
     },
     rings,
-    crewLeaders,
+    crewLeaders: crewLeadersAfterVacation,
     crewPools: crewPoolsAfterRefugees,
     crewSourceEvents: [...save.crewSourceEvents, ...refugeeTick.crewSourceEvents],
     ships: shipsAfterSeizure,
@@ -353,6 +376,8 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     events,
     refugeeGroups: refugeeTick.refugeeGroups,
     alienDiscoveries,
+    stationEnergy: energyTick.stationEnergy,
+    stationInventory: energyTick.stationInventory,
     budgetLedger: [...save.budgetLedger, ...ledgerEntries],
     stationLog: [
       ...save.stationLog,
@@ -362,6 +387,8 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
       ...factionLogEntries,
       ...alienLossLogEntries,
       ...financialWarningLogEntries,
+      ...energyTick.logEntries,
+      ...vacationShipTick.logEntries,
     ],
     touristReviews: [...save.touristReviews, ...news.touristReviews],
     pendingLogFollowups: pendingFollowupsWithFaction,
