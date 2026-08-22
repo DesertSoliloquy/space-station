@@ -5,6 +5,7 @@ import { useAudioPlayer } from 'expo-audio';
 import { EQUIPMENT_CATALOG, AI_LOGISTICS_TIERS, type EquipmentCatalogEntry, type PurchaseCategory } from '../engine/equipmentCatalog';
 import { EQUIPMENT_IMAGES, AI_LOGISTICS_IMAGE } from './equipmentArt';
 import { SUITE_IMAGES } from './suiteArt';
+import { OUTER_PLANET_TRANSPORT_IMAGE } from './transportArt';
 import { ALL_SUITE_NUMBERS, SUITE_PURCHASE_COST, SUITE_WEEKLY_MAINTENANCE, SUITE_WEEKLY_RENTAL_RATE } from '../engine/suites';
 import { GRUBSTAKE_TIERS, type GrubstakeTier } from '../engine/prospecting';
 import { useGameStore } from '../store/gameStore';
@@ -193,7 +194,7 @@ export default function PurchaseScreen({ visible, db, treasury, orbitalSuites, o
                   />
                 );
               case 'prospecting':
-                return <ProspectingCard treasury={treasury} onGrubstake={handleGrubstake} />;
+                return <ProspectingCard treasury={treasury} onGrubstake={handleGrubstake} onZoom={setZoomedImage} />;
               case 'equipment':
                 return <EquipmentCard entry={item.entry} treasury={treasury} onBuy={handleBuy} onZoom={setZoomedImage} />;
               case 'ai-logistics':
@@ -366,14 +367,22 @@ function AiLogisticsCard({
 function ProspectingCard({
   treasury,
   onGrubstake,
+  onZoom,
 }: {
   treasury: number;
   onGrubstake: (tier: GrubstakeTier) => void;
+  onZoom: (image: number) => void;
 }) {
   const tiers = Object.values(GRUBSTAKE_TIERS);
   return (
     <View style={styles.card}>
       <Text style={styles.cardLabel}>Grubstake a Prospector</Text>
+      {/* prospector-discoveries.md section 1 — the outer-planet transport
+          is the art shown for the approval moment (the prospector's ship
+          departing), same across all three tiers. */}
+      <Pressable onPress={() => onZoom(OUTER_PLANET_TRANSPORT_IMAGE)}>
+        <Image source={OUTER_PLANET_TRANSPORT_IMAGE} style={styles.thumbLarge} resizeMode="contain" />
+      </Pressable>
       <Text style={styles.suiteDescription}>Most trips find nothing. A few become news. One, maybe, becomes legend.</Text>
       <View style={styles.tierRow}>
         {tiers.map((info) => {
