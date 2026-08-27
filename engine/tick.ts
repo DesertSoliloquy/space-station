@@ -30,6 +30,7 @@ import { advanceSuiteOccupancy, computeWeeklySuiteMaintenance, computeWeeklySuit
 import { advanceTourism } from './tourism';
 import { advanceEnergy, scaleIncomeByPenalty } from './energy';
 import { rollVacationRequest, advanceVacationShips } from './vacations';
+import { checkMilestones } from './milestones';
 import { generateStationNewsForTick, applyTowelStoryVacancy } from './stationNews';
 import {
   rollMegacorpHelp,
@@ -349,7 +350,7 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     });
   }
 
-  return {
+  const nextSave: SaveGame = {
     ...save,
     station: {
       ...save.station,
@@ -394,4 +395,14 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     pendingLogFollowups: pendingFollowupsWithFaction,
     morningMeetingTasks: [...advanceMorningMeetingQueue(save.morningMeetingTasks, nextDate), ...newTasks],
   };
+
+  // space-station-addendum-achievements.md — safety-net checkpoint for any
+  // achievement not already caught at its own action's checkpoint (e.g.
+  // engine/purchasing.ts's buyEquipment for an instant notification). Not
+  // surfaced as a return value here — runWeeklyTick's signature stays a
+  // plain SaveGame, since every verify script and the store's
+  // advanceOneWeek already call it expecting that; a newly-unlocked
+  // achievement from this checkpoint alone just shows up next time the
+  // player opens the Achievements screen, without an instant popup.
+  return checkMilestones(nextSave).save;
 }

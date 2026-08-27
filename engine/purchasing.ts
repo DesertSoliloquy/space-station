@@ -1,10 +1,11 @@
 // Equipment purchasing (Phase 6a — space-station-phase6a-purchasing.md).
 // Pure, DB-free, same style as the rest of the engine layer.
-import type { SaveGame, StationInventoryItem, BudgetLedgerEntry } from '../types';
+import type { SaveGame, StationInventoryItem, BudgetLedgerEntry, Milestone } from '../types';
 import { EQUIPMENT_CATALOG, AI_LOGISTICS_TIERS, type AiLogisticsTier } from './equipmentCatalog';
 import { generateId } from './id';
 import { isRestrictedSpending, RESTRICTED_SPENDING_MESSAGE } from './economy';
 import { PROPELLANT_REQUIREMENT } from './mining';
+import { checkMilestones } from './milestones';
 
 // space-station-phase9-addendum-safety-net.md Part 1 — the one explicit
 // exception to restricted spending, derived from the same source mining
@@ -15,6 +16,11 @@ const PROPELLANT_SLUGS = new Set(Object.values(PROPELLANT_REQUIREMENT).map((r) =
 export interface PurchaseResult {
   save: SaveGame;
   error: string | null;
+  /** space-station-addendum-achievements.md — any achievement(s) unlocked
+   * by this specific purchase, so the caller can show an immediate
+   * notification rather than waiting for the next weekly tick's own
+   * checkMilestones() pass to catch it. Always present, usually empty. */
+  newlyUnlocked: Milestone[];
 }
 
 /** Buys `quantity` of one variant of a catalog item. A single StationInventoryItem
@@ -22,16 +28,16 @@ export interface PurchaseResult {
  * the data model tracks condition/depreciation per acquisition, not per unit. */
 export function buyEquipment(save: SaveGame, slug: string, variantIndex: number, quantity: number): PurchaseResult {
   const entry = EQUIPMENT_CATALOG.find((e) => e.slug === slug);
-  if (!entry) return { save, error: `Unknown item "${slug}".` };
+  if (!entry) return { save, error: `Unknown item "${slug}".`, newlyUnlocked: [] };
   if (variantIndex < 0 || variantIndex >= entry.variantCount) {
-    return { save, error: 'Invalid variant selection.' };
+    return { save, error: 'Invalid variant selection.', newlyUnlocked: [] };
   }
-  if (quantity < 1) return { save, error: 'Quantity must be at least 1.' };
+  if (quantity < 1) return { save, error: 'Quantity must be at least 1.', newlyUnlocked: [] };
 
   const restricted = isRestrictedSpending(save.station.treasury);
   const isExemptPropellant = restricted && PROPELLANT_SLUGS.has(slug);
   if (restricted && !isExemptPropellant) {
-    return { save, error: RESTRICTED_SPENDING_MESSAGE };
+    return { save, error: RESTRICTED_SPENDING_MESSAGE, newlyUnlocked: [] };
   }
 
   const totalCost = entry.unitPrice * quantity;
@@ -42,7 +48,7 @@ export function buyEquipment(save: SaveGame, slug: string, variantIndex: number,
   // path"). So propellant is allowed to push treasury further negative in
   // this one case; the normal check still applies once treasury recovers.
   if (!isExemptPropellant && save.station.treasury < totalCost) {
-    return { save, error: `Cannot afford ${entry.label} × ${quantity} (costs $${totalCost.toLocaleString()}).` };
+    return { save, error: `Cannot afford ${entry.label} × ${quantity} (costs $${totalCost.toLocaleString()}).`, newlyUnlocked: [] };
   }
 
   const item: StationInventoryItem = {
@@ -67,26 +73,26 @@ export function buyEquipment(save: SaveGame, slug: string, variantIndex: number,
     ringId: null,
   };
 
-  return {
-    error: null,
-    save: {
-      ...save,
-      station: { ...save.station, treasury: save.station.treasury - totalCost },
-      stationInventory: [...save.stationInventory, item],
-      budgetLedger: [...save.budgetLedger, ledgerEntry],
-    },
+  const purchasedSave: SaveGame = {
+    ...save,
+    station: { ...save.station, treasury: save.station.treasury - totalCost },
+    stationInventory: [...save.stationInventory, item],
+    budgetLedger: [...save.budgetLedger, ledgerEntry],
   };
+  const milestoneCheck = checkMilestones(purchasedSave);
+
+  return { error: null, save: milestoneCheck.save, newlyUnlocked: milestoneCheck.newlyUnlocked };
 }
 
 /** AI logistics is a tiered subscription (1/4/12 weeks), not a per-unit buy. */
 export function buyAiLogistics(save: SaveGame, weeks: AiLogisticsTier['weeks']): PurchaseResult {
   const tier = AI_LOGISTICS_TIERS.find((t) => t.weeks === weeks);
-  if (!tier) return { save, error: `Invalid AI logistics tier: ${weeks} weeks.` };
+  if (!tier) return { save, error: `Invalid AI logistics tier: ${weeks} weeks.`, newlyUnlocked: [] };
   if (isRestrictedSpending(save.station.treasury)) {
-    return { save, error: RESTRICTED_SPENDING_MESSAGE };
+    return { save, error: RESTRICTED_SPENDING_MESSAGE, newlyUnlocked: [] };
   }
   if (save.station.treasury < tier.price) {
-    return { save, error: `Cannot afford ${weeks} week(s) of AI logistics (costs $${tier.price.toLocaleString()}).` };
+    return { save, error: `Cannot afford ${weeks} week(s) of AI logistics (costs $${tier.price.toLocaleString()}).`, newlyUnlocked: [] };
   }
 
   const item: StationInventoryItem = {
@@ -111,13 +117,13 @@ export function buyAiLogistics(save: SaveGame, weeks: AiLogisticsTier['weeks']):
     ringId: null,
   };
 
-  return {
-    error: null,
-    save: {
-      ...save,
-      station: { ...save.station, treasury: save.station.treasury - tier.price },
-      stationInventory: [...save.stationInventory, item],
-      budgetLedger: [...save.budgetLedger, ledgerEntry],
-    },
+  const purchasedSave: SaveGame = {
+    ...save,
+    station: { ...save.station, treasury: save.station.treasury - tier.price },
+    stationInventory: [...save.stationInventory, item],
+    budgetLedger: [...save.budgetLedger, ledgerEntry],
   };
+  const milestoneCheck = checkMilestones(purchasedSave);
+
+  return { error: null, save: milestoneCheck.save, newlyUnlocked: milestoneCheck.newlyUnlocked };
 }

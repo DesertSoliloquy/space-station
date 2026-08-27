@@ -11,6 +11,7 @@ import { getInventoryQuantity } from '../engine/inventory';
 import { getTotalTouristsOnStation } from '../engine/tourism';
 import { computeEnergyDemand, computePassiveEnergySupply, SHORTFALL_PENALTY_CAP } from '../engine/energy';
 import { isMiningShipType, buildTransportationDirectorBriefing } from '../engine/mining';
+import { MILESTONE_CATALOG } from '../engine/milestones';
 import { useGameStore } from '../store/gameStore';
 import type { SqlDatabase } from '../data/sqlite/types';
 import StationRender from './StationRender';
@@ -20,6 +21,7 @@ import PurchaseScreen from './PurchaseScreen';
 import MiningOperationsScreen from './MiningOperationsScreen';
 import StationNewsScreen from './StationNewsScreen';
 import FinancialDisclosuresScreen from './FinancialDisclosuresScreen';
+import AchievementsScreen from './AchievementsScreen';
 
 interface StatusScreenProps {
   save: SaveGame;
@@ -51,6 +53,7 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
   const [miningScreenOpen, setMiningScreenOpen] = useState(false);
   const [newsScreenOpen, setNewsScreenOpen] = useState(false);
   const [disclosuresScreenOpen, setDisclosuresScreenOpen] = useState(false);
+  const [achievementsScreenOpen, setAchievementsScreenOpen] = useState(false);
 
   const crewLeaderCount = save.crewLeaders.length;
   const crewPoolCount = save.crewPools.reduce((sum, pool) => sum + pool.count, 0);
@@ -188,6 +191,21 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
       if (error) Alert.alert('Cannot resolve', error);
     } catch (err) {
       Alert.alert('Resolve failed', err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  // space-station-addendum-achievements.md — engine/tick.ts's runWeeklyTick
+  // runs checkMilestones() as a safety-net checkpoint but (unlike
+  // engine/purchasing.ts's buyEquipment) doesn't surface newly-unlocked
+  // entries in its return value, so this diffs milestones.length against
+  // the store's freshest state the same way PurchaseScreen does.
+  const handleAdvanceWeek = async () => {
+    const milestonesBefore = save.milestones.length;
+    await advanceOneWeek(db);
+    const current = useGameStore.getState().save?.milestones ?? [];
+    if (current.length > milestonesBefore) {
+      const newest = current[current.length - 1];
+      Alert.alert(`Achievement Unlocked: ${newest.title}`, newest.flavorText);
     }
   };
 
@@ -459,15 +477,22 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
         </Pressable>
       </Section>
 
+      <Section title="Achievements">
+        <StatField label="Unlocked" value={`${save.milestones.length} / ${MILESTONE_CATALOG.length}`} />
+        <Pressable style={styles.debugButton} onPress={() => setAchievementsScreenOpen(true)}>
+          <Text style={styles.debugButtonText}>Open Achievements</Text>
+        </Pressable>
+      </Section>
+
       <Section title="Other">
         <StatField label="Other purchase-item counts" value={PLACEHOLDER} />
       </Section>
 
       <Section title="Debug tools">
-        <Pressable style={styles.debugButton} onPress={() => advanceOneWeek(db)}>
+        <Pressable style={styles.debugButton} onPress={handleAdvanceWeek}>
           <Text style={styles.debugButtonText}>Advance 1 Week</Text>
         </Pressable>
-        <Pressable style={styles.debugButton} onPress={() => advanceOneWeek(db)}>
+        <Pressable style={styles.debugButton} onPress={handleAdvanceWeek}>
           <Text style={styles.debugButtonText}>Advance Construction 1 Week</Text>
         </Pressable>
       </Section>
@@ -491,6 +516,7 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
         db={db}
         treasury={save.station.treasury}
         orbitalSuites={save.orbitalSuites}
+        milestones={save.milestones}
         onClose={() => setPurchaseScreenOpen(false)}
       />
       <MiningOperationsScreen
@@ -504,6 +530,11 @@ export default function StatusScreen({ save, db }: StatusScreenProps) {
         visible={disclosuresScreenOpen}
         save={save}
         onClose={() => setDisclosuresScreenOpen(false)}
+      />
+      <AchievementsScreen
+        visible={achievementsScreenOpen}
+        milestones={save.milestones}
+        onClose={() => setAchievementsScreenOpen(false)}
       />
     </ScrollView>
   );

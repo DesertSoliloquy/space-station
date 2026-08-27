@@ -18,13 +18,14 @@ import {
 } from '../engine/energy';
 import { useGameStore } from '../store/gameStore';
 import type { SqlDatabase } from '../data/sqlite/types';
-import type { OrbitalSuite, SuiteNumber } from '../types';
+import type { OrbitalSuite, SuiteNumber, Milestone } from '../types';
 
 interface PurchaseScreenProps {
   visible: boolean;
   db: SqlDatabase;
   treasury: number;
   orbitalSuites: OrbitalSuite[];
+  milestones: Milestone[];
   onClose: () => void;
 }
 
@@ -91,7 +92,7 @@ function rowKey(row: PurchaseRow): string {
 // food-water, it-server-set per the naming convention doc) show every
 // variant for the player to pick from; everything else shows one
 // (randomly chosen) variant, per the manifest's existing rule.
-export default function PurchaseScreen({ visible, db, treasury, orbitalSuites, onClose }: PurchaseScreenProps) {
+export default function PurchaseScreen({ visible, db, treasury, orbitalSuites, milestones, onClose }: PurchaseScreenProps) {
   const insets = useSafeAreaInsets();
   const buyEquipment = useGameStore((s) => s.buyEquipment);
   const buyAiLogistics = useGameStore((s) => s.buyAiLogistics);
@@ -116,25 +117,49 @@ export default function PurchaseScreen({ visible, db, treasury, orbitalSuites, o
     pingPlayer.play();
   };
 
+  // space-station-addendum-achievements.md — engine/purchasing.ts's
+  // buyEquipment/buyAiLogistics both run checkMilestones() internally and
+  // fold any newly-unlocked entry straight into the persisted save, but
+  // the store's action signature stays a plain `Promise<string | null>`
+  // (matching every other action) rather than a one-off richer return
+  // type — so the notification is detected here instead, by diffing
+  // milestones.length against the store's freshest state right after the
+  // await resolves. A short delay keeps it from visually colliding with
+  // the purchase toast above.
+  const notifyIfMilestoneUnlocked = (milestonesBefore: number) => {
+    const current = useGameStore.getState().save?.milestones ?? [];
+    if (current.length <= milestonesBefore) return;
+    const newest = current[current.length - 1];
+    setTimeout(() => Alert.alert(`Achievement Unlocked: ${newest.title}`, newest.flavorText), 400);
+  };
+
   // Every handler below is wrapped in try/catch rather than only checking
   // the returned error string — an unhandled rejection from a thrown
   // exception (e.g. a SQLite write failure) otherwise vanishes silently in
   // a release build, with no crash and no visible feedback at all.
   const handleBuy = async (slug: string, variantIndex: number, quantity: number, label: string) => {
+    const milestonesBefore = milestones.length;
     try {
       const error = await buyEquipment(db, slug, variantIndex, quantity);
       if (error) Alert.alert('Cannot buy', error);
-      else notifyPurchase(`Purchased ${label} ×${quantity}`);
+      else {
+        notifyPurchase(`Purchased ${label} ×${quantity}`);
+        notifyIfMilestoneUnlocked(milestonesBefore);
+      }
     } catch (err) {
       Alert.alert('Purchase failed', err instanceof Error ? err.message : String(err));
     }
   };
 
   const handleBuyAiLogistics = async (weeks: 1 | 4 | 12) => {
+    const milestonesBefore = milestones.length;
     try {
       const error = await buyAiLogistics(db, weeks);
       if (error) Alert.alert('Cannot buy', error);
-      else notifyPurchase(`AI logistics contract purchased (${weeks} wk)`);
+      else {
+        notifyPurchase(`AI logistics contract purchased (${weeks} wk)`);
+        notifyIfMilestoneUnlocked(milestonesBefore);
+      }
     } catch (err) {
       Alert.alert('Purchase failed', err instanceof Error ? err.message : String(err));
     }
