@@ -7,6 +7,7 @@ import type { Ring, RingType, SaveGame, BudgetLedgerEntry } from '../types';
 import { MANDATORY_RING_SLOTS } from '../types';
 import { RING_TOTAL_BUILD_COST, isRestrictedSpending, RESTRICTED_SPENDING_MESSAGE } from './economy';
 import { deriveGravityLevel, deriveEdgeSpeed, deriveHeatGenerated, deriveRingLevels } from './ringPhysics';
+import { deriveRingEnergyDemand } from './energy';
 import { buildEmptyCrewPool } from './crewPool';
 import { generateId } from './id';
 import { weeksBetween } from './gameDate';
@@ -82,7 +83,7 @@ export function startRingConstruction(save: SaveGame, slotIndex: number, ringTyp
 
   const ringId = generateId();
   const edgeSpeed = deriveEdgeSpeed(slotIndex);
-  const heatGenerated = deriveHeatGenerated(ringType);
+  const heatGenerated = deriveHeatGenerated(deriveRingEnergyDemand());
   const radiatorEfficiency = save.station.massBalance;
 
   const newRing: Ring = {

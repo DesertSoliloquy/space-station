@@ -6,6 +6,7 @@ import { generateId } from './id';
 import { getInventoryQuantity, consumeInventoryQuantity } from './inventory';
 import { formatShipDisplayName, generateShipCallsign } from './shipNames';
 import { isRestrictedSpending, RESTRICTED_SPENDING_MESSAGE } from './economy';
+import { promoteWaitingShips, countDockedShips } from './dockingBay';
 
 export type MiningDestination = 'luna' | 'belt';
 
@@ -48,13 +49,52 @@ export const MAX_TRANSPORTS_BY_DIFFICULTY: Record<Difficulty, number | null> = {
   hard: 400,
 };
 
-// economics.md section 14's sellable item pool: "Broken mining craft |
-// Salvage value | $8M–$35M." No per-ship purchase cost or age is tracked
-// on Ship (unlike StationInventoryItem, which has the fields the general
-// sell-price formula there needs), so this is a flat pacing choice at
-// roughly the middle of that stated range rather than a computed
-// depreciation.
-export const WORN_MINING_CRAFT_SELL_VALUE = 20_000_000;
+// space-station-addendum-mining-wear.md — per the person's own direct
+// instruction (these match the pre-mining-operations.md coarse trip-
+// duration figures below, repurposed here for hull-age accumulation, a
+// distinct flavor stat from the real simulated transit time that
+// LOOP_DURATIONS drives).
+export const AGE_WEEKS_PER_CYCLE: Record<MiningDestination, number> = {
+  luna: 3,
+  belt: 12,
+};
+
+// "at a 2:1 ratio between destinations: Luna -3% condition per cycle,
+// Belt -6% per cycle. Starting suggestion, adjustable after playtesting."
+export const CONDITION_LOSS_PER_CYCLE: Record<MiningDestination, number> = {
+  luna: 0.03,
+  belt: 0.06,
+};
+
+// space-station-economics.md "Sell price formula" / space-station-phase1-
+// data-model.md: `sellValue = purchaseCost × conditionFactor × ageFactor`,
+// conditionFactor 0.15 (worn out) to 0.85 (lightly used), ageFactor 1.0
+// (new) declining to 0.4 after 30 game-years. Ship.condition is a raw
+// 0.0-1.0 wear stat (1 = brand new), linearly mapped onto that 0.15-0.85
+// band; Ship.age is in weeks (see AGE_WEEKS_PER_CYCLE), converted against
+// a 52-week year (matching this codebase's existing convention, e.g.
+// engine/payroll.ts's UNION_NEGOTIATION_INTERVAL_WEEKS).
+const CONDITION_FACTOR_MIN = 0.15;
+const CONDITION_FACTOR_MAX = 0.85;
+const AGE_FACTOR_MIN = 0.4;
+const AGE_FACTOR_FULL_DEPRECIATION_WEEKS = 30 * 52;
+
+/** space-station-addendum-mining-wear.md — replaces the old flat $20M
+ * placeholder (economics.md section 14's "Broken mining craft | Salvage
+ * value | $8M–$35M" was previously just approximated at its midpoint,
+ * since no per-ship age was tracked). By the time a craft actually
+ * reaches its loop-count retirement threshold (hundreds of cycles),
+ * condition has long since floored at 0 — so a genuinely-retired craft's
+ * sell value lands near the low end of that documented range, which is
+ * the intended outcome, not a bug to reconcile against the threshold. */
+export function computeMiningCraftSellValue(ship: Ship): number {
+  const conditionFactor = CONDITION_FACTOR_MIN + ship.condition * (CONDITION_FACTOR_MAX - CONDITION_FACTOR_MIN);
+  const ageFactor = Math.max(
+    AGE_FACTOR_MIN,
+    1 - (ship.age / AGE_FACTOR_FULL_DEPRECIATION_WEEKS) * (1 - AGE_FACTOR_MIN)
+  );
+  return MINING_CRAFT_PRICE * conditionFactor * ageFactor;
+}
 
 // space-station-mining-operations.md section 2 — full loop timeline. This
 // supersedes the single "Luna 3 weeks / Belt 12 weeks" trip-duration
@@ -146,9 +186,15 @@ export function dispatchShip(save: SaveGame, shipId: string): DispatchResult {
       : s
   );
 
+  // space-station-addendum-docking-bay-capacity.md — dispatching always
+  // frees the one docked slot this ship just left (the docked check
+  // above guarantees it was occupying one), so a waiting ship (of any
+  // type — the pool is shared) can take it immediately.
+  const promotedShips = promoteWaitingShips(nextShips, save.rings);
+
   return {
     error: null,
-    save: { ...save, ships: nextShips, stationInventory: consumeResult.items },
+    save: { ...save, ships: promotedShips, stationInventory: consumeResult.items },
   };
 }
 
@@ -194,6 +240,7 @@ export function buyMiningCraft(save: SaveGame, destination: MiningDestination): 
     estimatedCargoValue: null,
     actualCargoValue: null,
     fuelConsumedTotal: 0,
+    age: 0,
   };
 
   const ledgerEntry: BudgetLedgerEntry = {
@@ -225,13 +272,14 @@ export function sellMiningCraft(save: SaveGame, shipId: string): MiningCraftPurc
   if (!ship) return { save, error: 'Ship not found.' };
   if (ship.status !== 'worn') return { save, error: 'Only a worn transport can be sold.' };
 
+  const sellValue = computeMiningCraftSellValue(ship);
   const nextShips = save.ships.map((s): Ship => (s.id === shipId ? { ...s, status: 'sold' } : s));
   const displayName = formatShipDisplayName(ship.idInteger, ship.callsign);
   const ledgerEntry: BudgetLedgerEntry = {
     id: generateId(),
     date: save.station.currentDate,
     category: 'mining-craft-sale',
-    amount: WORN_MINING_CRAFT_SELL_VALUE,
+    amount: sellValue,
     direction: 'income',
     ringId: null,
   };
@@ -240,7 +288,7 @@ export function sellMiningCraft(save: SaveGame, shipId: string): MiningCraftPurc
     date: save.station.currentDate,
     category: 'mining',
     headline: `${displayName} sold`,
-    body: `${displayName} was sold for $${WORN_MINING_CRAFT_SELL_VALUE.toLocaleString()} after ${ship.commerceLoopsCompleted} commerce loops.`,
+    body: `${displayName} was sold for $${Math.round(sellValue).toLocaleString()} after ${ship.commerceLoopsCompleted} commerce loops.`,
     relatedEntityId: ship.id,
     imageId: null,
   };
@@ -249,7 +297,7 @@ export function sellMiningCraft(save: SaveGame, shipId: string): MiningCraftPurc
     error: null,
     save: {
       ...save,
-      station: { ...save.station, treasury: save.station.treasury + WORN_MINING_CRAFT_SELL_VALUE },
+      station: { ...save.station, treasury: save.station.treasury + sellValue },
       ships: nextShips,
       budgetLedger: [...save.budgetLedger, ledgerEntry],
       stationLog: [...save.stationLog, logEntry],
@@ -299,18 +347,27 @@ export interface MiningTickResult {
 }
 
 /** Advances every mining ship's loop by one week, transitioning phases and
- * settling arrivals. Called from the weekly tick. */
+ * settling arrivals. Called from the weekly tick.
+ *
+ * dockingBayCapacity defaults to Infinity (never queue) rather than being
+ * required — callers that don't care about docking congestion (most
+ * verify scripts) don't need to thread it through. */
 export function advanceMiningFleet(
   ships: Ship[],
   mineralMarket: MineralMarket[],
   difficulty: Difficulty,
   nextDate: string,
-  beltYieldReductionPercent = 0
+  beltYieldReductionPercent = 0,
+  dockingBayCapacity = Infinity
 ): MiningTickResult {
   const ledgerEntries: BudgetLedgerEntry[] = [];
   const stationLogEntries: StationLogEntry[] = [];
   let treasuryDelta = 0;
   const blendedIndex = computeBlendedMarketIndex(mineralMarket);
+  // space-station-addendum-docking-bay-capacity.md — a running count
+  // across this single pass, so two ships arriving in the same tick don't
+  // both see the same one free slot as available to each of them.
+  let dockedCount = countDockedShips(ships);
 
   const nextShips = ships.map((ship): Ship => {
     if (ship.weeksUntilArrival === null) return ship;
@@ -346,9 +403,14 @@ export function advanceMiningFleet(
       case 'inbound-belt': {
         const saleValue = (ship.actualCargoValue ?? 0) * blendedIndex;
         treasuryDelta += saleValue;
-        const destinationLabel = ship.status === 'inbound-luna' ? 'Luna' : 'the asteroid belt';
+        const destination: MiningDestination = ship.status === 'inbound-luna' ? 'luna' : 'belt';
+        const destinationLabel = destination === 'luna' ? 'Luna' : 'the asteroid belt';
         const displayName = formatShipDisplayName(ship.idInteger, ship.callsign);
         const nextLoopsCompleted = ship.commerceLoopsCompleted + 1;
+        // space-station-addendum-mining-wear.md — accumulated once per
+        // completed round trip, same trigger point as commerceLoopsCompleted.
+        const nextAge = ship.age + AGE_WEEKS_PER_CYCLE[destination];
+        const nextCondition = Math.max(0, ship.condition - CONDITION_LOSS_PER_CYCLE[destination]);
         ledgerEntries.push({
           id: generateId(),
           date: nextDate,
@@ -384,14 +446,41 @@ export function advanceMiningFleet(
           });
         }
 
+        // space-station-addendum-docking-bay-capacity.md — a worn craft
+        // heads straight to the sell queue regardless of bay space (it's
+        // not competing for a working slot); an active craft only docks
+        // if there's room, otherwise it waits nearby rather than being
+        // lost, turned away, or forced to dock anyway.
+        let status: Ship['status'];
+        if (worn) {
+          status = 'worn';
+        } else if (dockedCount < dockingBayCapacity) {
+          status = 'docked';
+          dockedCount += 1;
+        } else {
+          status = 'waiting-to-dock';
+          stationLogEntries.push({
+            id: generateId(),
+            date: nextDate,
+            category: 'mining',
+            headline: `${displayName} holding for a docking slot`,
+            body: `${displayName} has returned but the docking bay is at capacity — it's holding position nearby until a slot opens up.`,
+            relatedEntityId: ship.id,
+            imageId: null,
+          });
+        }
+
         return {
           ...ship,
-          status: worn ? 'worn' : 'docked',
+          status,
+          location: status === 'waiting-to-dock' ? 'holding-pattern' : ship.location,
           weeksUntilArrival: null,
           estimatedCargoValue: null,
           actualCargoValue: null,
           commerceLoopsCompleted: nextLoopsCompleted,
           lifetimeValueDelivered: ship.lifetimeValueDelivered + saleValue,
+          age: nextAge,
+          condition: nextCondition,
         };
       }
       default:

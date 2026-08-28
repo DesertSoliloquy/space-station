@@ -28,9 +28,10 @@ import { generateId } from './id';
 import { advanceMiningFleet, driftMineralMarket } from './mining';
 import { advanceSuiteOccupancy, computeWeeklySuiteMaintenance, computeWeeklySuiteRentalIncome } from './suites';
 import { advanceTourism } from './tourism';
-import { advanceEnergy, scaleIncomeByPenalty } from './energy';
+import { advanceEnergy, advanceRingHeat, scaleIncomeByPenalty } from './energy';
 import { rollVacationRequest, advanceVacationShips } from './vacations';
 import { checkMilestones } from './milestones';
+import { computeDockingBayCapacity, promoteWaitingShips } from './dockingBay';
 import { generateStationNewsForTick, applyTowelStoryVacancy } from './stationNews';
 import {
   rollMegacorpHelp,
@@ -80,6 +81,11 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
   // real numbers.
   const tourismTick = advanceTourism(rings, nextDate);
   rings = tourismTick.rings;
+  // space-station-addendum-energy-completion.md — every other active
+  // ring's heatGenerated/heatRadiated, previously frozen at construction
+  // time; tourist-arcade rings already got a fresh occupancy-scaled value
+  // just above.
+  rings = advanceRingHeat(rings);
 
   const ringExpense = computeWeeklyRingOperatingExpense(rings);
   const debtInterest = computeWeeklyDebtInterest(save.station.treasury, save.station.debtInterestRate);
@@ -92,7 +98,18 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
   const beltYieldReductionPercent = computeActiveBeltYieldReductionPercent(incidentAdvance.incidents);
 
   const mineralMarket = driftMineralMarket(save.mineralMarket, nextDate);
-  const miningTick = advanceMiningFleet(save.ships, mineralMarket, save.station.difficulty, nextDate, beltYieldReductionPercent);
+  // space-station-addendum-docking-bay-capacity.md — one shared pool
+  // across every ship type that actually docks (mining craft, vacation
+  // transports), computed once from this week's rings.
+  const dockingBayCapacity = computeDockingBayCapacity(rings);
+  const miningTick = advanceMiningFleet(
+    save.ships,
+    mineralMarket,
+    save.station.difficulty,
+    nextDate,
+    beltYieldReductionPercent,
+    dockingBayCapacity
+  );
 
   // space-station-content-design.md Part 3 — energy demand/supply, computed
   // from `rings` (post ring-construction/tourism, pre-payroll) and last
@@ -105,7 +122,7 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
 
   // space-station-content-design.md Part 4.0 — Earth/Luna vacation ships
   // in transit count down and return the requesting leader to 'active'.
-  const vacationShipTick = advanceVacationShips(miningTick.ships, crewLeaders, nextDate);
+  const vacationShipTick = advanceVacationShips(miningTick.ships, crewLeaders, nextDate, dockingBayCapacity);
   const crewLeadersAfterVacation = vacationShipTick.crewLeaders;
   const vacationTask = rollVacationRequest(crewLeadersAfterVacation, nextDate);
 
@@ -169,6 +186,13 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     factionLogEntries.push(seizure.logEntry);
     pendingFollowupsWithFaction = [...pendingFollowupsWithFaction, seizure.followup];
   }
+
+  // space-station-addendum-docking-bay-capacity.md — catch-all: a
+  // seizure just above can free a docked slot (it only seizes docked
+  // craft) outside the point-of-action promotions in dispatchShip/
+  // expandDockingBay, so re-check here at the end of the ship-affecting
+  // part of the tick.
+  shipsAfterSeizure = promoteWaitingShips(shipsAfterSeizure, rings);
 
   const discovery = rollPatentDiscovery(nextDate);
   if (discovery) {
@@ -360,6 +384,9 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
       fidgewickToxicDiscoveryFired: save.station.fidgewickToxicDiscoveryFired || news.fidgewickToxicDiscoveryFired,
       celebrityReviewShuffleQueue: news.celebrityReviewShuffleQueue,
       touristReviewShuffleQueue: news.touristReviewShuffleQueue,
+      // space-station-addendum-megacorp-refusal.md — clears itself
+      // automatically 1-2 weeks after a refusal, no player action needed.
+      megacorpRefusalWeeksRemaining: Math.max(0, save.station.megacorpRefusalWeeksRemaining - 1),
     },
     gameClock: {
       ...save.gameClock,

@@ -8,6 +8,7 @@
 import type { Ring, BudgetLedgerEntry } from '../types';
 import { generateId } from './id';
 import { deriveHeatGenerated } from './ringPhysics';
+import { deriveRingEnergyDemand } from './energy';
 
 export const TOURIST_ROOMS_PER_LEVEL = 200;
 
@@ -81,7 +82,7 @@ export function advanceTourism(rings: Ring[], nextDate: string): TourismTickResu
     });
 
     const totalGuests = nextLevels.reduce((sum, l) => sum + l.guestCount, 0);
-    const baseHeatGenerated = deriveHeatGenerated(ring.type);
+    const baseHeatGenerated = deriveHeatGenerated(deriveRingEnergyDemand());
     const occupancyFactor = ring.capacityGuests > 0 ? totalGuests / ring.capacityGuests : 0;
     const heatGenerated = baseHeatGenerated * (1 + TOURIST_HEAT_OCCUPANCY_MULTIPLIER * occupancyFactor);
 

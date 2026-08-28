@@ -7,6 +7,11 @@
 export interface StationEnergy {
   id: string;
   pvArrayCapacity: number; // EU nameplate capacity, grows with purchased expansions
+  /** How many PV array expansion units have been purchased — tracked
+   * separately from pvArrayCapacity (space-station-addendum-energy-
+   * completion.md) so the Status screen can display a count that survives
+   * any future retuning of PV_ARRAY_EXPANSION_EU without going stale. */
+  pvExpansionsPurchased: number;
   lagrangeCapacity: number; // EU nameplate capacity, grows with purchased expansions
   /** 0.00-1.00, shared by PV output — drifts to represent solar/orbital
    * conditions (engine/energy.ts driftSolarFill). The Lagrange utility is

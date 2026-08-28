@@ -7,6 +7,7 @@ import { createNewGame } from '../engine/newGame';
 import { approveTask, rejectTask } from '../engine/morningMeeting';
 import {
   advanceEnergy,
+  advanceRingHeat,
   computeEnergyDemand,
   deriveRingEnergyDemand,
   scaleIncomeByPenalty,
@@ -20,10 +21,14 @@ import {
   PV_ARRAY_EXPANSION_EU,
   LAGRANGE_EXPANSION_COST,
   LAGRANGE_EXPANSION_EU,
+  GENERATOR_FUEL_ENERGY_YIELD,
   GENERATOR_FUEL_UNIT_PRICE,
 } from '../engine/energy';
+import { deriveHeatGenerated } from '../engine/ringPhysics';
 import { rollVacationRequest, dispatchVacation, advanceVacationShips, EARTH_TRANSPORT_COST, LUNA_TRANSPORT_COST } from '../engine/vacations';
 import { getInventoryQuantity } from '../engine/inventory';
+import { buyEquipment } from '../engine/purchasing';
+import { runWeeklyTick } from '../engine/tick';
 import { persistSaveGame, loadSaveGame } from '../data/saveGame';
 import type { SaveGame, MorningMeetingTask } from '../types';
 
@@ -58,11 +63,54 @@ async function main() {
   assert(save.stationEnergy.shortfallPenaltyPercent === 0, 'no shortfall penalty at game start');
 
   console.log('\n--- Demand: matches the sum of active-ring demand plus a small ship-activity draw ---');
-  const ringDemand = save.rings.reduce((sum, r) => sum + deriveRingEnergyDemand(r.type), 0);
+  const ringDemand = save.rings.filter((r) => r.status === 'active').length * deriveRingEnergyDemand();
   const activeShips = save.ships.filter((s) => s.status !== 'docked').length;
   const expectedDemand = ringDemand * (1 + 0.002 * activeShips);
   const actualDemand = computeEnergyDemand(save.rings, save.ships);
   assert(Math.abs(actualDemand - expectedDemand) < 0.001, 'computeEnergyDemand matches ring demand plus the small-craft draw proxy');
+
+  console.log('\n--- space-station-addendum-energy-completion.md: Lagrange capacity alone (no PV, no pods, no fuel) reaches the station as supply ---');
+  const lagrangeOnly: SaveGame = {
+    ...save,
+    stationEnergy: { ...save.stationEnergy, pvArrayCapacity: 0, lagrangeCapacity: 100_000 },
+    stationInventory: [],
+  };
+  const lagrangeOnlyTick = advanceEnergy(lagrangeOnly.rings, lagrangeOnly.ships, lagrangeOnly.stationEnergy, lagrangeOnly.stationInventory, '2101-01-08');
+  assert(
+    lagrangeOnlyTick.supply >= 100_000,
+    "Lagrange capacity alone (no PV/pods/fuel) covers demand — it is not just tracked with no effect on supply"
+  );
+  assert(lagrangeOnlyTick.penaltyPercent === 0, 'a large enough Lagrange-only supply avoids any shortfall penalty');
+
+  console.log('\n--- space-station-addendum-energy-completion.md: generator fuel alone is actually burned and covers the gap ---');
+  const fuelOnly: SaveGame = {
+    ...save,
+    stationEnergy: { ...save.stationEnergy, pvArrayCapacity: 0, lagrangeCapacity: 0 },
+    stationInventory: [{ id: 'fuel-1', category: 'equipment', itemType: 'generator-fuel', acquiredDate: save.station.currentDate, condition: 1, purchaseCost: 0, currentSellValue: 0, isListed: false, notes: '', quantity: 10 }],
+  };
+  const fuelOnlyTick = advanceEnergy(fuelOnly.rings, fuelOnly.ships, fuelOnly.stationEnergy, fuelOnly.stationInventory, '2101-01-08');
+  assert(fuelOnlyTick.supply > 0, 'generator fuel alone (no PV/Lagrange/pods) is drawn on and contributes real supply');
+  assert(
+    fuelOnlyTick.stationInventory.find((i) => i.itemType === 'generator-fuel')!.quantity < 10,
+    'generator fuel inventory is actually consumed while covering the gap, not just tracked with no effect'
+  );
+  const expectedFuelUsed = fuelOnlyTick.demand / GENERATOR_FUEL_ENERGY_YIELD;
+  assert(
+    Math.abs((10 - fuelOnlyTick.stationInventory.find((i) => i.itemType === 'generator-fuel')!.quantity) - expectedFuelUsed) < 0.001,
+    'fuel consumed matches demand ÷ GENERATOR_FUEL_ENERGY_YIELD (300 EU/tank per the addendum)'
+  );
+
+  console.log('\n--- space-station-addendum-energy-completion.md: ring heat now tracks real energy demand, not the old static $ opex figure ---');
+  const nonTouristActiveRing = save.rings.find((r) => r.status === 'active' && r.type !== 'tourist-arcade')!;
+  const detunedRings = save.rings.map((r) => (r.id === nonTouristActiveRing.id ? { ...r, heatGenerated: 1, heatRadiated: 1 } : r));
+  const heatedRings = advanceRingHeat(detunedRings);
+  const expectedHeat = deriveHeatGenerated(deriveRingEnergyDemand());
+  const reheatedRing = heatedRings.find((r) => r.id === nonTouristActiveRing.id)!;
+  assert(reheatedRing.heatGenerated === expectedHeat, "advanceRingHeat recomputes a non-tourist active ring's heatGenerated from real energy demand");
+  assert(
+    reheatedRing.heatRadiated === expectedHeat * reheatedRing.radiatorEfficiency,
+    'heatRadiated is recomputed alongside heatGenerated, matching heatGenerated × radiatorEfficiency'
+  );
 
   console.log('\n--- Deep shortfall: no PV/Lagrange/pods, no generator fuel ---');
   let starved: SaveGame = {
@@ -140,6 +188,10 @@ async function main() {
     pvResult.save.station.treasury === purchaseSave.station.treasury - PV_ARRAY_EXPANSION_COST,
     'treasury drops by exactly the PV expansion cost'
   );
+  assert(
+    pvResult.save.stationEnergy.pvExpansionsPurchased === purchaseSave.stationEnergy.pvExpansionsPurchased + 1,
+    'pvExpansionsPurchased increments by exactly 1 per purchase (space-station-addendum-energy-completion.md)'
+  );
 
   const lagrangeResult = buyLagrangeExpansion(purchaseSave);
   assert(lagrangeResult.error === null, 'Lagrange expansion purchase succeeds with a healthy treasury');
@@ -155,6 +207,56 @@ async function main() {
     fuelResult.save.station.treasury === purchaseSave.station.treasury - GENERATOR_FUEL_UNIT_PRICE * 4,
     'treasury drops by exactly unit price × quantity'
   );
+
+  console.log('\n--- space-station-addendum-megacorp-refusal.md: rare refusal on alien-energy-pod purchases ---');
+  assert(purchaseSave.station.megacorpRefusalWeeksRemaining === 0, 'a fresh game starts with no active Megacorp refusal');
+  let sawRefusal = false;
+  let sawSuccess = false;
+  for (let i = 0; i < 300 && !(sawRefusal && sawSuccess); i++) {
+    const attemptSave: SaveGame = { ...purchaseSave, station: { ...purchaseSave.station, megacorpRefusalWeeksRemaining: 0 } };
+    const result = buyEquipment(attemptSave, 'alien-energy-pod', 0, 1);
+    if (result.error) {
+      sawRefusal = true;
+      assert(result.error.includes('Megacorp'), 'a refusal message names Megacorp directly, not a generic failure');
+      assert(/\d week/.test(result.error), 'a refusal message states the remaining duration in weeks');
+      assert(
+        result.save.station.megacorpRefusalWeeksRemaining === 1 || result.save.station.megacorpRefusalWeeksRemaining === 2,
+        'a fresh refusal sets the flag to 1 or 2 weeks'
+      );
+      assert(
+        getInventoryQuantity(result.save.stationInventory, 'alien-energy-pod') === 0,
+        'a refused purchase adds no pod to inventory'
+      );
+      assert(result.save.station.treasury === attemptSave.station.treasury, 'a refused purchase does not touch the treasury');
+    } else {
+      sawSuccess = true;
+      assert(
+        getInventoryQuantity(result.save.stationInventory, 'alien-energy-pod') === 1,
+        'a non-refused purchase actually adds the pod to inventory'
+      );
+    }
+  }
+  assert(sawRefusal, 'a Megacorp refusal was triggered at least once across 300 purchase attempts (rare, but not never)');
+  assert(sawSuccess, 'the great majority of purchase attempts still succeed — an occasional inconvenience, not a frequent wall');
+
+  console.log('\n--- An active refusal blocks further attempts with no re-roll, and reports the real remaining duration ---');
+  const alreadyRefused: SaveGame = { ...purchaseSave, station: { ...purchaseSave.station, megacorpRefusalWeeksRemaining: 2 } };
+  const blockedAttempt = buyEquipment(alreadyRefused, 'alien-energy-pod', 0, 1);
+  assert(blockedAttempt.error !== null, 'a purchase attempt while a refusal is active is refused');
+  assert(blockedAttempt.error!.includes('2 week'), 'the refusal message reports the real remaining duration (2 weeks), not a fresh roll');
+  assert(
+    blockedAttempt.save.station.megacorpRefusalWeeksRemaining === 2,
+    'an already-active refusal is not extended or re-rolled by a further attempt'
+  );
+
+  console.log('\n--- The refusal clears itself automatically, one week at a time, via the weekly tick ---');
+  let clearing: SaveGame = { ...purchaseSave, station: { ...purchaseSave.station, megacorpRefusalWeeksRemaining: 2 } };
+  clearing = runWeeklyTick(clearing);
+  assert(clearing.station.megacorpRefusalWeeksRemaining === 1, 'the refusal duration decrements by 1 after one weekly tick');
+  clearing = runWeeklyTick(clearing);
+  assert(clearing.station.megacorpRefusalWeeksRemaining === 0, 'the refusal clears fully after its full duration has elapsed');
+  clearing = runWeeklyTick(clearing);
+  assert(clearing.station.megacorpRefusalWeeksRemaining === 0, 'the refusal counter floors at 0 rather than going negative');
 
   console.log('\n--- Restricted spending blocks all three energy purchases while treasury is negative ---');
   const brokeSave: SaveGame = { ...purchaseSave, station: { ...purchaseSave.station, treasury: -1_000_000 } };
@@ -271,6 +373,7 @@ async function main() {
     stationEnergy: {
       ...approveResult.save.stationEnergy,
       pvArrayCapacity: 275,
+      pvExpansionsPurchased: 3,
       lagrangeCapacity: 70,
       solarFillPercent: 0.62,
       shortfallPenaltyPercent: 0.08,
@@ -282,6 +385,7 @@ async function main() {
   assert(reloaded !== null, 'reloaded save is not null');
   if (!reloaded) return;
   assert(reloaded.stationEnergy.pvArrayCapacity === 275, 'pvArrayCapacity round-trips through SQLite');
+  assert(reloaded.stationEnergy.pvExpansionsPurchased === 3, 'pvExpansionsPurchased round-trips through SQLite');
   assert(reloaded.stationEnergy.lagrangeCapacity === 70, 'lagrangeCapacity round-trips through SQLite');
   assert(Math.abs(reloaded.stationEnergy.solarFillPercent - 0.62) < 1e-9, 'solarFillPercent round-trips through SQLite');
   assert(Math.abs(reloaded.stationEnergy.shortfallPenaltyPercent - 0.08) < 1e-9, 'shortfallPenaltyPercent round-trips through SQLite');

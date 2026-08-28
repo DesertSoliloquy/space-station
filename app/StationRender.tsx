@@ -1,48 +1,50 @@
-import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Ring, RingType } from '../types';
 import { MANDATORY_RING_SLOTS } from '../types';
 import { RING_ART } from './ringArt';
-import { LANDSCAPE_IMAGE_ASPECT_RATIO } from './imageAspectRatio';
+import { colors, spacing, radius, shadow, font, RING_TYPE_FAMILY, RING_FAMILY_COLOR } from './theme';
 
 const ALL_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8];
 const MANDATORY_SLOTS = new Set(Object.values(MANDATORY_RING_SLOTS) as number[]);
 
+// Station Command redesign — the mockup's 8 circles in a horizontal row.
+// Fixed-size circles + flexWrap (rather than replicating the mockup's
+// literal 8/4/2 CSS-grid breakpoints) reflow naturally at any width,
+// achieving the same responsive collapse without hardcoding thresholds.
+const SLOT_DIAMETER = 104;
+const BORDER_WIDTH = 13;
+
 interface StationRenderProps {
   rings: Ring[];
+  selectedRingId: string | null;
   onTapEmptySlot: (slotIndex: number) => void;
   onTapRing: (ring: Ring) => void;
 }
 
-// space-station-phase4-rings.md: the outside-view station render — the
-// spindle with all 8 slots, mandatory rings shown fully built, open slots
-// shown bare (no ring geometry) until construction starts. Rendered as a
-// vertical list, slot 1 (docking bay end) at top through slot 8
-// (environment/comms end) at bottom, matching the fixed mandatory-slot
-// layout from space-station-phase1-data-model.md section 2.2a.
-export default function StationRender({ rings, onTapEmptySlot, onTapRing }: StationRenderProps) {
-  const { width } = useWindowDimensions();
-  // Capped well below the screen width (was 520) — this list isn't
-  // virtualized (only ever up to 8 slots, all always mounted), and it sits
-  // resident in memory for as long as the app is open, including the whole
-  // time any modal (Purchase, Mining, News, Disclosures) is on top of it.
-  // Decode memory scales with area, so this cap matters a lot for the same
-  // Android image-decoder memory pool the Purchase screen ran into.
-  const cardWidth = Math.min(width - 40, 360);
-  const cardHeight = cardWidth / LANDSCAPE_IMAGE_ASPECT_RATIO;
-
+export default function StationRender({ rings, selectedRingId, onTapEmptySlot, onTapRing }: StationRenderProps) {
   return (
-    <View style={styles.spindleColumn}>
-      <View style={styles.spindleLine} />
+    <View style={styles.row}>
       {ALL_SLOTS.map((slot) => {
         const ring = rings.find((r) => r.slotIndex === slot);
         return (
-          <View key={slot} style={styles.slotRow}>
-            <View style={styles.spindleDot} />
+          <View key={slot} style={styles.slotColumn}>
             {ring ? (
-              <RingThumb ring={ring} width={cardWidth} height={cardHeight} onPress={() => onTapRing(ring)} />
+              <RingCircle ring={ring} selected={ring.id === selectedRingId} onPress={() => onTapRing(ring)} />
             ) : (
-              <EmptySlot slotIndex={slot} width={cardWidth} height={cardHeight} onPress={() => onTapEmptySlot(slot)} />
+              <EmptyCircle slotIndex={slot} onPress={() => onTapEmptySlot(slot)} />
             )}
+            <SlotLabel
+              slotIndex={slot}
+              name={ring ? ring.name : 'Open slot'}
+              statusText={
+                !ring
+                  ? 'Tap to build'
+                  : ring.status === 'active'
+                    ? 'Active'
+                    : `${Math.round(ring.constructionProgressPercent)}% built`
+              }
+              progressPercent={ring ? (ring.status === 'active' ? 100 : ring.constructionProgressPercent) : 0}
+            />
           </View>
         );
       })}
@@ -50,160 +52,183 @@ export default function StationRender({ rings, onTapEmptySlot, onTapRing }: Stat
   );
 }
 
-function EmptySlot({
-  slotIndex,
-  width,
-  height,
-  onPress,
-}: {
-  slotIndex: number;
-  width: number;
-  height: number;
-  onPress: () => void;
-}) {
+function EmptyCircle({ slotIndex, onPress }: { slotIndex: number; onPress: () => void }) {
   return (
-    <Pressable style={[styles.emptySlot, { width, height }]} onPress={onPress}>
-      <Text style={styles.emptySlotText}>Slot {slotIndex} — Empty</Text>
-      <Text style={styles.emptySlotSubtext}>Tap to build</Text>
+    <Pressable
+      onPress={onPress}
+      style={[styles.circleBase, styles.circleEmpty]}
+      accessibilityLabel={`Slot ${slotIndex}, empty — tap to build`}
+    >
+      <Text style={styles.plusGlyph}>+</Text>
     </Pressable>
   );
 }
 
-function RingThumb({
-  ring,
-  width,
-  height,
-  onPress,
-}: {
-  ring: Ring;
-  width: number;
-  height: number;
-  onPress: () => void;
-}) {
+function RingCircle({ ring, selected, onPress }: { ring: Ring; selected: boolean; onPress: () => void }) {
   const art = RING_ART[ring.type as RingType].landscape;
   const progress = ring.status === 'active' ? 100 : ring.constructionProgressPercent;
-  // Reveal via a circle grown from the image center, radius scaled to the
-  // rect's half-diagonal so it fully covers the corners at 100% — an
-  // approximation of the elliptical-arc reveal described in the data model
-  // doc, since no per-image alpha/vector silhouette exists to trace exactly.
-  // Built with plain Image/View (overflow:hidden circular clip) rather than
-  // react-native-svg: an SVG clipPath wrapping an <Image> href rendered
-  // blank on a real Android release build even though it looked fine in
-  // dev-client testing — clipPath-on-raster-image is a known flaky
-  // combination on Android, so avoid it entirely rather than chase it.
-  const halfDiagonal = Math.sqrt((width / 2) ** 2 + (height / 2) ** 2);
-  const revealDiameter = (progress / 100) * halfDiagonal * 2;
-  const revealLeft = width / 2 - revealDiameter / 2;
-  const revealTop = height / 2 - revealDiameter / 2;
-  // A completed ring's reveal circle fully covers the card, making the
-  // dimmed base layer entirely invisible underneath it — so skip decoding
-  // it at all rather than paying for two full image copies (up to 8 rings
-  // × 2 images add up against Android's native image-decoder memory pool,
-  // which this app has genuinely run into — see PurchaseScreen's zoom view).
+  const family = RING_TYPE_FAMILY[ring.type as RingType];
+  const borderColor = RING_FAMILY_COLOR[family];
+  const building = ring.status !== 'active';
+
+  // A circular reveal growing from center — unlike the previous rectangular
+  // card version, a circular slot needs no corner-overshoot math: the
+  // reveal exactly matches the outer boundary at 100%.
+  const revealDiameter = (progress / 100) * SLOT_DIAMETER;
+  const revealOffset = (SLOT_DIAMETER - revealDiameter) / 2;
   const fullyRevealed = ring.status === 'active';
 
   return (
-    <Pressable onPress={onPress} style={{ width, height, overflow: 'hidden' }}>
-      {!fullyRevealed && (
-        <>
-          {/* Unbuilt layer: dimmed + darkened stand-in for "desaturated". */}
-          <Image source={art} style={{ width, height, opacity: 0.3 }} resizeMode="cover" />
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: 0.35 }]} />
-        </>
-      )}
-      {/* Built layer: full color, revealed by a growing circular window
-          (or the whole card, once fully revealed). */}
-      {fullyRevealed ? (
-        <Image source={art} style={{ width, height }} resizeMode="cover" />
-      ) : (
-        revealDiameter > 0 && (
-          <View
-            style={{
-              position: 'absolute',
-              left: revealLeft,
-              top: revealTop,
-              width: revealDiameter,
-              height: revealDiameter,
-              borderRadius: revealDiameter / 2,
-              overflow: 'hidden',
-            }}
-          >
-            <Image
-              source={art}
-              style={{ position: 'absolute', left: -revealLeft, top: -revealTop, width, height }}
-              resizeMode="cover"
-            />
-          </View>
-        )
-      )}
-      <View style={styles.thumbLabel}>
-        <Text style={styles.thumbLabelText}>
-          Slot {ring.slotIndex} — {ring.name}
-        </Text>
-        {ring.status === 'under-construction' && (
-          <Text style={styles.thumbLabelSubtext}>{Math.round(progress)}% built</Text>
+    <Pressable
+      onPress={onPress}
+      style={[
+        styles.circleBase,
+        { borderColor, borderStyle: building ? 'dashed' : 'solid' },
+        selected && shadow.emphasis,
+      ]}
+    >
+      <View style={styles.circleClip}>
+        {!fullyRevealed && (
+          <>
+            <Image source={art} style={[styles.circleImage, { opacity: 0.3 }]} resizeMode="cover" />
+            <View style={[StyleSheet.absoluteFill, styles.dimOverlay]} />
+          </>
+        )}
+        {fullyRevealed ? (
+          <Image source={art} style={styles.circleImage} resizeMode="cover" />
+        ) : (
+          revealDiameter > 0 && (
+            <View
+              style={[
+                styles.revealWindow,
+                {
+                  left: revealOffset,
+                  top: revealOffset,
+                  width: revealDiameter,
+                  height: revealDiameter,
+                  borderRadius: revealDiameter / 2,
+                },
+              ]}
+            >
+              <Image
+                source={art}
+                style={{ position: 'absolute', left: -revealOffset, top: -revealOffset, width: SLOT_DIAMETER, height: SLOT_DIAMETER }}
+                resizeMode="cover"
+              />
+            </View>
+          )
         )}
       </View>
     </Pressable>
   );
 }
 
+function SlotLabel({
+  slotIndex,
+  name,
+  statusText,
+  progressPercent,
+}: {
+  slotIndex: number;
+  name: string;
+  statusText: string;
+  progressPercent: number;
+}) {
+  return (
+    <View style={styles.labelBlock}>
+      <Text style={styles.slotIndexText}>SLOT {slotIndex}</Text>
+      <Text style={styles.slotNameText}>{name}</Text>
+      <Text style={styles.slotStatusText}>{statusText}</Text>
+      <View style={styles.progressTrack}>
+        <View style={[styles.progressFill, { width: `${progressPercent}%` }]} />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  spindleColumn: {
+  row: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: spacing[3],
+  },
+  slotColumn: {
+    width: SLOT_DIAMETER + spacing[2],
     alignItems: 'center',
-    paddingVertical: 8,
+    gap: spacing[2],
   },
-  spindleLine: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    width: 2,
-    backgroundColor: '#2a3444',
-  },
-  slotRow: {
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  spindleDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#4ea8de',
-    marginBottom: 4,
-  },
-  emptySlot: {
-    borderWidth: 1,
-    borderColor: '#2a3444',
-    borderStyle: 'dashed',
-    borderRadius: 8,
+  circleBase: {
+    width: SLOT_DIAMETER,
+    height: SLOT_DIAMETER,
+    borderRadius: SLOT_DIAMETER / 2,
+    borderWidth: BORDER_WIDTH,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: colors.surface,
   },
-  emptySlotText: {
-    color: '#5a6478',
-    fontSize: 14,
+  circleEmpty: {
+    borderColor: colors.neutral[400],
+    borderStyle: 'dashed',
   },
-  emptySlotSubtext: {
-    color: '#3d4658',
-    fontSize: 12,
-    marginTop: 4,
+  plusGlyph: {
+    color: colors.neutral[400],
+    fontSize: 28,
+    fontFamily: font.heading600,
   },
-  thumbLabel: {
+  // Inner clip — the outer Pressable already has BORDER_WIDTH, so the
+  // clipped image area is the circle inside that border.
+  circleClip: {
+    width: SLOT_DIAMETER - BORDER_WIDTH * 2,
+    height: SLOT_DIAMETER - BORDER_WIDTH * 2,
+    borderRadius: (SLOT_DIAMETER - BORDER_WIDTH * 2) / 2,
+    overflow: 'hidden',
+  },
+  circleImage: {
+    width: SLOT_DIAMETER - BORDER_WIDTH * 2,
+    height: SLOT_DIAMETER - BORDER_WIDTH * 2,
+  },
+  dimOverlay: {
+    backgroundColor: '#000',
+    opacity: 0.35,
+  },
+  revealWindow: {
     position: 'absolute',
-    left: 8,
-    bottom: 8,
+    overflow: 'hidden',
   },
-  thumbLabelText: {
-    color: '#e8f4ff',
-    fontSize: 13,
-    fontWeight: '600',
-    textShadowColor: 'rgba(0,0,0,0.8)',
-    textShadowRadius: 4,
+  labelBlock: {
+    alignItems: 'center',
+    minHeight: 56,
   },
-  thumbLabelSubtext: {
-    color: '#cfe8ff',
+  slotIndexText: {
+    color: colors.neutral[500],
     fontSize: 11,
-    textShadowColor: 'rgba(0,0,0,0.8)',
-    textShadowRadius: 4,
+    letterSpacing: 0.6,
+    fontFamily: font.body,
+  },
+  slotNameText: {
+    color: colors.textPrimary,
+    fontSize: 13,
+    fontFamily: font.bodySemiBold,
+    textAlign: 'center',
+    lineHeight: 16,
+  },
+  slotStatusText: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontFamily: font.body,
+  },
+  progressTrack: {
+    width: SLOT_DIAMETER,
+    height: 4,
+    marginTop: 5,
+    borderRadius: radius.pill,
+    backgroundColor: colors.neutral[800],
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: radius.pill,
+    backgroundColor: colors.accent[500],
   },
 });

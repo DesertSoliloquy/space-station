@@ -2,13 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { ImageBackground, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useFonts, Orbitron_600SemiBold, Orbitron_700Bold } from '@expo-google-fonts/orbitron';
+import {
+  Figtree_400Regular,
+  Figtree_500Medium,
+  Figtree_600SemiBold,
+  Figtree_700Bold,
+} from '@expo-google-fonts/figtree';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as SplashScreen from 'expo-splash-screen';
 import { getDb } from './data/sqlite/expoDriver';
 import { useGameStore } from './store/gameStore';
 import type { SqlDatabase } from './data/sqlite/types';
 import StartScreen from './app/StartScreen';
-import StatusScreen from './app/StatusScreen';
+import StationCommandScreen from './app/StationCommandScreen';
 
 // space-station-fix-splash-sizing.md: Android 12+'s native SplashScreen API
 // (which expo-splash-screen wraps directly) hard-caps any splash image to a
@@ -39,7 +45,14 @@ SplashScreen.preventAutoHideAsync();
 // and Station Status screen (shown once a game is underway). Phase 2's
 // tick engine is unchanged — it just keeps running underneath.
 export default function App() {
-  const [fontsLoaded] = useFonts({ Orbitron_600SemiBold, Orbitron_700Bold });
+  const [fontsLoaded] = useFonts({
+    Orbitron_600SemiBold,
+    Orbitron_700Bold,
+    Figtree_400Regular,
+    Figtree_500Medium,
+    Figtree_600SemiBold,
+    Figtree_700Bold,
+  });
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
   const dbRef = useRef<SqlDatabase | null>(null);
@@ -110,7 +123,7 @@ export default function App() {
     <SafeAreaProvider>
       <View style={styles.root}>
         {save && dbRef.current ? (
-          <StatusScreen save={save} db={dbRef.current} />
+          <StationCommandScreen save={save} db={dbRef.current} />
         ) : (
           <StartScreen onConfirm={handleConfirmStart} />
         )}

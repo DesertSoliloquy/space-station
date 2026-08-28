@@ -25,7 +25,7 @@ import { buildRingLeader, buildStationWideLeaders, seedRingCrewPool } from './or
 import { LOOP_DURATIONS, rollCargoValue } from './mining';
 import { generateShipCallsign } from './shipNames';
 import { ALL_SUITE_NUMBERS, STARTING_OCCUPIED_SUITE_COUNT, rollGuestStayWeeks } from './suites';
-import { STARTING_PV_ARRAY_CAPACITY, STARTING_SOLAR_FILL_BY_DIFFICULTY } from './energy';
+import { STARTING_PV_ARRAY_CAPACITY, STARTING_SOLAR_FILL_BY_DIFFICULTY, deriveRingEnergyDemand } from './energy';
 import type { OrbitalSuite } from '../types';
 
 const ALL_FACTION_NAMES: FactionName[] = [
@@ -60,7 +60,7 @@ function buildMandatoryRing(type: RingType, slotIndex: number, foundedDate: stri
   // which correctly call deriveHeatGenerated), so every mandatory ring's
   // detail tab showed no heat at all despite the UI itself being wired up
   // correctly — a data bug, not a display bug.
-  const heatGenerated = deriveHeatGenerated(type);
+  const heatGenerated = deriveHeatGenerated(deriveRingEnergyDemand());
   const radiatorEfficiency = 1;
   const ringId = generateId();
   const edgeSpeed = deriveEdgeSpeed(slotIndex);
@@ -211,6 +211,7 @@ function buildStartingMiningFleet(difficulty: Difficulty, gameStartDate: string)
       estimatedCargoValue: cargoValue,
       actualCargoValue: cargoValue,
       fuelConsumedTotal: status === 'docked' ? 0 : 2,
+      age: 0,
     });
   };
 
@@ -290,6 +291,7 @@ export function createNewGame(options: NewGameOptions): SaveGame {
       celebrityReviewShuffleQueue: [],
       touristReviewShuffleQueue: [],
       nextUnionNegotiationDate: addWeeks(gameStartDate, UNION_NEGOTIATION_INTERVAL_WEEKS),
+      megacorpRefusalWeeksRemaining: 0,
     },
     spindle: {
       id: generateId(),
@@ -303,6 +305,7 @@ export function createNewGame(options: NewGameOptions): SaveGame {
     stationEnergy: {
       id: generateId(),
       pvArrayCapacity: STARTING_PV_ARRAY_CAPACITY,
+      pvExpansionsPurchased: 0,
       lagrangeCapacity: 0,
       solarFillPercent: STARTING_SOLAR_FILL_BY_DIFFICULTY[difficulty],
       shortfallPenaltyPercent: 0,

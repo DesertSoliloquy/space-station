@@ -71,6 +71,7 @@ export async function loadSaveGame(db: SqlDatabase): Promise<SaveGame | null> {
     loadedStationEnergy ?? {
       id: generateFallbackId(),
       pvArrayCapacity: FALLBACK_STARTING_PV_ARRAY_CAPACITY,
+      pvExpansionsPurchased: 0,
       lagrangeCapacity: 0,
       solarFillPercent: FALLBACK_STARTING_SOLAR_FILL_BY_DIFFICULTY[station.difficulty],
       shortfallPenaltyPercent: 0,

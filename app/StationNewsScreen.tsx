@@ -1,16 +1,15 @@
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SaveGame, StationLogCategory } from '../types';
 import { DOT_GRADIENT_COLORS, EMPTY_DOT_COLOR } from '../engine/stationNews';
 import { FIDGEWICK_IMAGES } from './fidgewickArt';
 import { ALIEN_IMAGES } from './alienArt';
+import { colors, spacing, radius, shadow, font } from './theme';
 
 const STATION_LOG_IMAGES = { ...FIDGEWICK_IMAGES, ...ALIEN_IMAGES };
 
 interface StationNewsScreenProps {
-  visible: boolean;
   save: SaveGame;
-  onClose: () => void;
 }
 
 const CATEGORY_LABELS: Record<StationLogCategory, string> = {
@@ -41,7 +40,7 @@ const CATEGORY_LABELS: Record<StationLogCategory, string> = {
 // recent entries newest first. Guest reviews are shown separately (5.10:
 // "Celebrity/suite reviews display separately from general tourist
 // reviews"), so this screen has three sections rather than one flat feed.
-export default function StationNewsScreen({ visible, save, onClose }: StationNewsScreenProps) {
+export default function StationNewsScreen({ save }: StationNewsScreenProps) {
   const insets = useSafeAreaInsets();
   const logEntries = save.stationLog.slice().sort((a, b) => b.date.localeCompare(a.date));
   const suiteReviews = save.touristReviews
@@ -54,18 +53,17 @@ export default function StationNewsScreen({ visible, save, onClose }: StationNew
     .sort((a, b) => b.date.localeCompare(a.date));
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View
-        style={[
-          styles.screen,
-          { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right },
+    <View style={styles.screen}>
+      <View style={styles.header}>
+        <Text style={styles.title}>Station News</Text>
+        <Text style={styles.date}>{save.station.currentDate}</Text>
+      </View>
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: insets.bottom + spacing[6], paddingLeft: insets.left + spacing[6], paddingRight: insets.right + spacing[6] },
         ]}
       >
-        <View style={styles.header}>
-          <Text style={styles.title}>Station News</Text>
-          <Text style={styles.date}>{save.station.currentDate}</Text>
-        </View>
-        <ScrollView contentContainerStyle={styles.content}>
           <Section title="Private Suite Reviews">
             {suiteReviews.length === 0 ? (
               <Text style={styles.emptyHint}>No suite reviews yet.</Text>
@@ -113,12 +111,8 @@ export default function StationNewsScreen({ visible, save, onClose }: StationNew
               ))
             )}
           </Section>
-        </ScrollView>
-        <Pressable style={styles.closeButton} onPress={onClose}>
-          <Text style={styles.closeButtonText}>Close</Text>
-        </Pressable>
-      </View>
-    </Modal>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -147,51 +141,54 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#05070c',
+    backgroundColor: colors.bg,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 20,
-    paddingTop: 50,
-    borderBottomColor: '#1a2231',
+    paddingVertical: spacing[4],
+    paddingHorizontal: spacing[6],
+    borderBottomColor: colors.divider,
     borderBottomWidth: 1,
+    backgroundColor: colors.surface,
   },
   title: {
-    fontFamily: 'Orbitron_700Bold',
-    color: '#e8f4ff',
+    fontFamily: font.heading700,
+    color: colors.textPrimary,
     fontSize: 18,
   },
   date: {
-    color: '#8a94a6',
+    color: colors.textSecondary,
     fontSize: 13,
+    fontFamily: font.body,
   },
   content: {
-    padding: 20,
+    padding: spacing[6],
   },
   section: {
-    marginBottom: 24,
+    marginBottom: spacing[6],
   },
   sectionTitle: {
-    fontFamily: 'Orbitron_600SemiBold',
-    color: '#4ea8de',
+    fontFamily: font.heading600,
+    color: colors.accent[500],
     fontSize: 13,
     letterSpacing: 1.5,
     textTransform: 'uppercase',
-    marginBottom: 10,
+    marginBottom: spacing[3],
   },
   emptyHint: {
-    color: '#5a6478',
+    color: colors.neutral[500],
     fontSize: 13,
+    fontFamily: font.body,
     fontStyle: 'italic',
   },
   card: {
-    borderColor: '#2a3444',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 10,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: spacing[3],
+    marginBottom: spacing[3],
+    ...shadow.resting,
   },
   cardHeaderRow: {
     flexDirection: 'row',
@@ -199,32 +196,34 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   categoryTag: {
-    color: '#4ea8de',
+    color: colors.accent[500],
     fontSize: 11,
     letterSpacing: 1,
     textTransform: 'uppercase',
-    fontWeight: '600',
+    fontFamily: font.bodySemiBold,
   },
   cardDate: {
-    color: '#5a6478',
+    color: colors.neutral[500],
     fontSize: 12,
+    fontFamily: font.body,
     marginBottom: 4,
   },
   cardTitle: {
-    color: '#e8f4ff',
+    color: colors.textPrimary,
     fontSize: 14,
-    fontWeight: '600',
+    fontFamily: font.bodySemiBold,
     marginBottom: 4,
   },
   cardBody: {
-    color: '#cfe8ff',
+    color: colors.textSecondary,
     fontSize: 13,
+    fontFamily: font.body,
     lineHeight: 18,
   },
   // Bounded height + resizeMode="contain" (not aspectRatio/"cover") — a log
   // card thumbnail needs to stay compact and fit on screen; growing to the
   // full image height made cards taller than the viewport. See
-  // app/imageAspectRatio.ts and app/PurchaseScreen.tsx's thumbLarge for the
+  // app/imageAspectRatio.ts and app/PurchasingTab.tsx's thumbLarge for the
   // same tradeoff.
   cardImage: {
     width: '100%',
@@ -242,15 +241,5 @@ const styles = StyleSheet.create({
     width: 9,
     height: 9,
     borderRadius: 4.5,
-  },
-  closeButton: {
-    padding: 16,
-    alignItems: 'center',
-    borderTopColor: '#1a2231',
-    borderTopWidth: 1,
-  },
-  closeButtonText: {
-    color: '#8a94a6',
-    fontSize: 14,
   },
 });

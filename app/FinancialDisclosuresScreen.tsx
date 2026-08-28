@@ -1,11 +1,10 @@
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SaveGame, FactionName } from '../types';
+import { colors, spacing, radius, shadow, font } from './theme';
 
 interface FinancialDisclosuresScreenProps {
-  visible: boolean;
   save: SaveGame;
-  onClose: () => void;
 }
 
 const FACTION_LABELS: Record<FactionName, string> = {
@@ -28,7 +27,7 @@ const FACTION_LABELS: Record<FactionName, string> = {
 // disclosures from all stations, viewable by the player for comparison
 // against rivals." A lightweight comparison display, not a simulated
 // rival economy — per space-station-phase7b-events-factions.md.
-export default function FinancialDisclosuresScreen({ visible, save, onClose }: FinancialDisclosuresScreenProps) {
+export default function FinancialDisclosuresScreen({ save }: FinancialDisclosuresScreenProps) {
   const insets = useSafeAreaInsets();
   const thisWeekIncome = save.budgetLedger
     .filter((e) => e.date === save.station.currentDate && e.direction === 'income')
@@ -41,17 +40,16 @@ export default function FinancialDisclosuresScreen({ visible, save, onClose }: F
   const rivals = save.factions.filter((f) => f.publishedTreasury !== null);
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View
-        style={[
-          styles.screen,
-          { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right },
+    <View style={styles.screen}>
+      <View style={styles.header}>
+        <Text style={styles.title}>Financial Disclosures</Text>
+      </View>
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: insets.bottom + spacing[6], paddingLeft: insets.left + spacing[6], paddingRight: insets.right + spacing[6] },
         ]}
       >
-        <View style={styles.header}>
-          <Text style={styles.title}>Financial Disclosures</Text>
-        </View>
-        <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.card}>
             <Text style={styles.stationName}>{save.station.name} (you)</Text>
             <View style={styles.row}>
@@ -78,55 +76,52 @@ export default function FinancialDisclosuresScreen({ visible, save, onClose }: F
               </View>
             </View>
           ))}
-        </ScrollView>
-        <Pressable style={styles.closeButton} onPress={onClose}>
-          <Text style={styles.closeButtonText}>Close</Text>
-        </Pressable>
-      </View>
-    </Modal>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#05070c',
+    backgroundColor: colors.bg,
   },
   header: {
-    padding: 20,
-    paddingTop: 50,
-    borderBottomColor: '#1a2231',
+    paddingVertical: spacing[4],
+    paddingHorizontal: spacing[6],
+    borderBottomColor: colors.divider,
     borderBottomWidth: 1,
+    backgroundColor: colors.surface,
   },
   title: {
-    fontFamily: 'Orbitron_700Bold',
-    color: '#e8f4ff',
+    fontFamily: font.heading700,
+    color: colors.textPrimary,
     fontSize: 18,
   },
   content: {
-    padding: 20,
+    padding: spacing[6],
   },
   sectionTitle: {
-    fontFamily: 'Orbitron_600SemiBold',
-    color: '#4ea8de',
+    fontFamily: font.heading600,
+    color: colors.accent[500],
     fontSize: 13,
     letterSpacing: 1.5,
     textTransform: 'uppercase',
-    marginTop: 8,
-    marginBottom: 10,
+    marginTop: spacing[2],
+    marginBottom: spacing[3],
   },
   card: {
-    borderColor: '#2a3444',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 14,
-    marginBottom: 10,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: spacing[3],
+    marginBottom: spacing[3],
+    ...shadow.resting,
   },
   stationName: {
-    color: '#e8f4ff',
+    color: colors.textPrimary,
     fontSize: 15,
-    fontWeight: '600',
-    marginBottom: 8,
+    fontFamily: font.bodySemiBold,
+    marginBottom: spacing[2],
   },
   row: {
     flexDirection: 'row',
@@ -134,22 +129,13 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   rowLabel: {
-    color: '#cfe8ff',
+    color: colors.textSecondary,
     fontSize: 13,
+    fontFamily: font.body,
   },
   rowValue: {
-    color: '#9fd48a',
+    color: colors.accent[400],
     fontSize: 13,
-    fontWeight: '600',
-  },
-  closeButton: {
-    padding: 16,
-    alignItems: 'center',
-    borderTopColor: '#1a2231',
-    borderTopWidth: 1,
-  },
-  closeButtonText: {
-    color: '#8a94a6',
-    fontSize: 14,
+    fontFamily: font.bodySemiBold,
   },
 });

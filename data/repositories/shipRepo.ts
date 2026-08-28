@@ -18,6 +18,7 @@ interface ShipRow {
   estimated_cargo_value: number | null;
   actual_cargo_value: number | null;
   fuel_consumed_total: number;
+  age: number;
 }
 
 function fromRow(row: ShipRow): Ship {
@@ -38,6 +39,7 @@ function fromRow(row: ShipRow): Ship {
     estimatedCargoValue: row.estimated_cargo_value,
     actualCargoValue: row.actual_cargo_value,
     fuelConsumedTotal: row.fuel_consumed_total,
+    age: row.age,
   };
 }
 
@@ -51,8 +53,8 @@ export async function saveShip(db: SqlDatabase, ship: Ship): Promise<void> {
     `INSERT INTO ships (
       id, type, status, location, weeks_until_arrival, assigned_crew_leader_id, condition, cargo_json,
       id_integer, callsign, commerce_loops_completed, lifetime_value_delivered, first_launch_date,
-      estimated_cargo_value, actual_cargo_value, fuel_consumed_total
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      estimated_cargo_value, actual_cargo_value, fuel_consumed_total, age
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        type = excluded.type,
        status = excluded.status,
@@ -68,7 +70,8 @@ export async function saveShip(db: SqlDatabase, ship: Ship): Promise<void> {
        first_launch_date = excluded.first_launch_date,
        estimated_cargo_value = excluded.estimated_cargo_value,
        actual_cargo_value = excluded.actual_cargo_value,
-       fuel_consumed_total = excluded.fuel_consumed_total`,
+       fuel_consumed_total = excluded.fuel_consumed_total,
+       age = excluded.age`,
     [
       ship.id,
       ship.type,
@@ -86,6 +89,7 @@ export async function saveShip(db: SqlDatabase, ship: Ship): Promise<void> {
       ship.estimatedCargoValue,
       ship.actualCargoValue,
       ship.fuelConsumedTotal,
+      ship.age,
     ]
   );
 }

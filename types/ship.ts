@@ -33,7 +33,11 @@ export type ShipStatus =
   | 'inbound-luna'
   | 'inbound-belt'
   | 'worn'
-  | 'sold';
+  | 'sold'
+  // space-station-addendum-docking-bay-capacity.md — a ship that arrived
+  // but found the docking bay at capacity. Waits here (never lost, turned
+  // away, or force-docked) until a slot frees up.
+  | 'waiting-to-dock';
 
 export interface Ship {
   id: string;
@@ -44,6 +48,12 @@ export interface Ship {
   assignedCrewLeaderId: string | null;
   condition: number; // wear, affects breakdown risk
   cargo: Record<string, unknown>;
+  /** space-station-addendum-mining-wear.md — weeks accumulated per
+   * completed mining round trip (mining craft only; stays 0 for every
+   * other ship type). A flavor/hull-age stat distinct from the ship's real
+   * elapsed transit time (engine/mining.ts's LOOP_DURATIONS) — feeds the
+   * sell-price age_factor alongside condition. */
+  age: number;
 
   // space-station-mining-operations.md section 9 — mining transports only;
   // meaningless (kept at defaults) for other ship types.

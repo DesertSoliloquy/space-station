@@ -8,6 +8,14 @@ legend.
 
 ## 1. Grubstake tiers and odds
 
+**Visual note, added late:** the outer-planet transport ship
+(economics.md section 4, $650M — previously priced but never given a
+gameplay function) is the art shown when the Station Director
+approves a grubstake — the prospector's ship departing. Use it for
+the approval moment across all three tiers; the outcome art (mineral/
+equipment/alien discovery images) is separate and comes later, on
+return.
+
 Three tiers, priced to taste — the odds shown are a starting point, tune freely.
 
 | Tier | Cost (suggestion) | Nothing | Common | Uncommon | Rare | Legendary |

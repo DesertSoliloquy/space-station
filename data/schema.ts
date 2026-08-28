@@ -31,7 +31,8 @@ export const SCHEMA_STATEMENTS: string[] = [
     fidgewick_toxic_discovery_fired INTEGER NOT NULL DEFAULT 0,
     celebrity_review_shuffle_queue_json TEXT NOT NULL DEFAULT '[]',
     tourist_review_shuffle_queue_json TEXT NOT NULL DEFAULT '[]',
-    next_union_negotiation_date TEXT NOT NULL DEFAULT '1970-01-01'
+    next_union_negotiation_date TEXT NOT NULL DEFAULT '1970-01-01',
+    megacorp_refusal_weeks_remaining INTEGER NOT NULL DEFAULT 0
   )`,
 
   `CREATE TABLE IF NOT EXISTS spindle (
@@ -47,6 +48,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS station_energy (
     id TEXT PRIMARY KEY,
     pv_array_capacity REAL NOT NULL,
+    pv_expansions_purchased INTEGER NOT NULL DEFAULT 0,
     lagrange_capacity REAL NOT NULL,
     solar_fill_percent REAL NOT NULL,
     shortfall_penalty_percent REAL NOT NULL
@@ -129,7 +131,8 @@ export const SCHEMA_STATEMENTS: string[] = [
     first_launch_date TEXT,
     estimated_cargo_value REAL,
     actual_cargo_value REAL,
-    fuel_consumed_total INTEGER NOT NULL
+    fuel_consumed_total INTEGER NOT NULL,
+    age INTEGER NOT NULL DEFAULT 0
   )`,
 
   `CREATE TABLE IF NOT EXISTS factions (
@@ -339,6 +342,14 @@ export const MIGRATION_STATEMENTS: string[] = [
   `UPDATE ships SET type = 'belt-mining-craft' WHERE type = 'mining' AND status IN ('outbound-belt', 'mining-belt', 'inbound-belt')`,
   `UPDATE ships SET type = 'luna-mining-craft' WHERE type = 'mining' AND id_integer % 2 = 0`,
   `UPDATE ships SET type = 'belt-mining-craft' WHERE type = 'mining' AND id_integer % 2 = 1`,
+  // space-station-addendum-energy-completion.md — a tracked purchase count,
+  // separate from pv_array_capacity, which existing saves have no way to
+  // back-derive exactly once PV_ARRAY_EXPANSION_EU is retuned.
+  `ALTER TABLE station_energy ADD COLUMN pv_expansions_purchased INTEGER NOT NULL DEFAULT 0`,
+  // space-station-addendum-megacorp-refusal.md
+  `ALTER TABLE station ADD COLUMN megacorp_refusal_weeks_remaining INTEGER NOT NULL DEFAULT 0`,
+  // space-station-addendum-mining-wear.md
+  `ALTER TABLE ships ADD COLUMN age INTEGER NOT NULL DEFAULT 0`,
 ];
 
 /** Applies every CREATE TABLE statement, then every migration — tolerating

@@ -25,6 +25,7 @@ interface StationRow {
   celebrity_review_shuffle_queue_json: string;
   tourist_review_shuffle_queue_json: string;
   next_union_negotiation_date: string;
+  megacorp_refusal_weeks_remaining: number;
 }
 
 function fromRow(row: StationRow): Station {
@@ -52,6 +53,7 @@ function fromRow(row: StationRow): Station {
     celebrityReviewShuffleQueue: JSON.parse(row.celebrity_review_shuffle_queue_json),
     touristReviewShuffleQueue: JSON.parse(row.tourist_review_shuffle_queue_json),
     nextUnionNegotiationDate: row.next_union_negotiation_date,
+    megacorpRefusalWeeksRemaining: row.megacorp_refusal_weeks_remaining,
   };
 }
 
@@ -68,8 +70,8 @@ export async function saveStation(db: SqlDatabase, station: Station): Promise<vo
       hub_flying_lessons_unlocked, mass_balance, total_angular_momentum,
       orbital_altitude, orbital_period, orbital_decay_rate, towel_review_story_fired,
       fidgewick_toxic_discovery_fired, celebrity_review_shuffle_queue_json, tourist_review_shuffle_queue_json,
-      next_union_negotiation_date
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      next_union_negotiation_date, megacorp_refusal_weeks_remaining
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       name = excluded.name,
       station_director_name = excluded.station_director_name,
@@ -92,7 +94,8 @@ export async function saveStation(db: SqlDatabase, station: Station): Promise<vo
       fidgewick_toxic_discovery_fired = excluded.fidgewick_toxic_discovery_fired,
       celebrity_review_shuffle_queue_json = excluded.celebrity_review_shuffle_queue_json,
       tourist_review_shuffle_queue_json = excluded.tourist_review_shuffle_queue_json,
-      next_union_negotiation_date = excluded.next_union_negotiation_date`,
+      next_union_negotiation_date = excluded.next_union_negotiation_date,
+      megacorp_refusal_weeks_remaining = excluded.megacorp_refusal_weeks_remaining`,
     [
       station.id,
       station.name,
@@ -117,6 +120,7 @@ export async function saveStation(db: SqlDatabase, station: Station): Promise<vo
       JSON.stringify(station.celebrityReviewShuffleQueue),
       JSON.stringify(station.touristReviewShuffleQueue),
       station.nextUnionNegotiationDate,
+      station.megacorpRefusalWeeksRemaining,
     ]
   );
 }

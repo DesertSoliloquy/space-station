@@ -26,12 +26,18 @@ import {
   buyLagrangeExpansion as buyLagrangeExpansionEngine,
   buyGeneratorFuel as buyGeneratorFuelEngine,
 } from '../engine/energy';
+import { expandDockingBay as expandDockingBayEngine } from '../engine/dockingBay';
 import type { AiLogisticsTier } from '../engine/equipmentCatalog';
 import type { SaveGame, RingType, SuiteNumber } from '../types';
 
 interface GameStore {
   save: SaveGame | null;
   isLoaded: boolean;
+  /** True while advanceOneWeek's tick+persist is in flight — guards against
+   * a second call (rapid button taps, or the manual button racing the
+   * 20-real-minute auto-advance timer) starting a second SQLite
+   * transaction before the first one commits. */
+  isAdvancingWeek: boolean;
 
   /** Hydrates the store from an existing save file, if one exists. */
   loadFromDb: (db: SqlDatabase) => Promise<void>;
@@ -80,6 +86,9 @@ interface GameStore {
   /** Sells a worn mining craft at its depreciated value. Returns an error message on failure, null on success. */
   sellMiningCraft: (db: SqlDatabase, shipId: string) => Promise<string | null>;
 
+  /** Expands the docking bay's capacity by one tier (capital purchase). Returns an error message on failure, null on success. */
+  expandDockingBay: (db: SqlDatabase) => Promise<string | null>;
+
   /** Buys an orbital suite (capital purchase, one at a time). Returns an error message on failure, null on success. */
   buySuite: (db: SqlDatabase, suiteNumber: SuiteNumber) => Promise<string | null>;
 
@@ -102,6 +111,7 @@ interface GameStore {
 export const useGameStore = create<GameStore>((set, get) => ({
   save: null,
   isLoaded: false,
+  isAdvancingWeek: false,
 
   loadFromDb: async (db) => {
     const save = await loadSaveGame(db);
@@ -133,11 +143,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   advanceOneWeek: async (db) => {
-    const { save } = get();
-    if (!save) return;
-    const nextSave = runWeeklyTick(save);
-    await persistSaveGame(db, nextSave);
-    set({ save: nextSave });
+    const { save, isAdvancingWeek } = get();
+    if (!save || isAdvancingWeek) return;
+    set({ isAdvancingWeek: true });
+    try {
+      const nextSave = runWeeklyTick(save);
+      await persistSaveGame(db, nextSave);
+      set({ save: nextSave });
+    } finally {
+      set({ isAdvancingWeek: false });
+    }
   },
 
   startRingConstruction: async (db, slotIndex, ringType) => {
@@ -293,6 +308,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const { save } = get();
     if (!save) return 'No active game.';
     const result = sellMiningCraftEngine(save, shipId);
+    if (result.error) return result.error;
+    await persistSaveGame(db, result.save);
+    set({ save: result.save });
+    return null;
+  },
+
+  expandDockingBay: async (db) => {
+    const { save } = get();
+    if (!save) return 'No active game.';
+    const result = expandDockingBayEngine(save);
     if (result.error) return result.error;
     await persistSaveGame(db, result.save);
     set({ save: result.save });

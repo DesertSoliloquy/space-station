@@ -115,7 +115,40 @@ beyond the displayed values updating.
 
 ---
 
-## 4. Fuel tank purchasing — from the Mining Operations tab
+## 4a. Buying transports — from the Mining Operations tab
+
+Never actually specified until now, despite the inline-purchase
+pattern already being established for the old fuel-tank control above.
+Two separate purchase controls, same tab, same inline style:
+
+- **Buy Luna mining craft** — $120M each (economics.md section 4),
+  stepper input, buy button. A purchased craft starts docked, ready to
+  launch on a future tick.
+- **Buy Belt mining craft** — $120M each, same pattern. These are a
+  different purchasable ship type from Luna craft, not the same ship
+  sent to a different place — real art exists for both distinctly.
+
+A transport's destination is fixed at the type level now (a Luna
+craft only ever launches to Luna, a Belt craft only to Belt) — the
+existing "Launch to Luna" / "Launch to Asteroid Belt" stepper
+controls in section 2 now just launch whichever type has docked
+craft available, rather than sending a generic craft to either place.
+
+## 4b. Propellant purchasing — from the Mining Operations tab
+
+Reuses the same inline pattern once more, this time for the real
+resource that gates launches: water and lead-208 propellant tanks,
+per the destination-locked rule (Luna needs 2 water tanks per launch,
+Belt needs 2 lead-208 tanks) from the Phase 6b addendum. Two stock
+counts and two buy controls, same tab.
+
+## 4c. RETIRED — old generic fuel tank purchasing
+
+**This section is retired.** It predates the propellant-tank system
+(water/lead-208, destination-locked to Luna/Belt respectively) added
+later in the project, which is what actually gates mining launches
+now — see the Phase 6b addendum on destination-locked propellant.
+Left below for history only; don't build against it.
 
 The player can buy fuel tanks directly within the Mining Operations
 tab without navigating to the main purchase screen. A compact inline
@@ -129,6 +162,11 @@ purchase control appears at the bottom of the tab:
 
 Fuel tank price inflates with the station's `inflationIndex` over time.
 Starting price (year 2100): **$2.4M per tank**.
+
+**Carried forward, still true:** the inline-purchase-control pattern
+(buy directly from the Mining Operations tab, no navigating away) is
+worth reusing for the real propellant-tank purchase control — just
+swap what it's buying.
 
 ---
 
@@ -158,6 +196,13 @@ available integer ID.
 
 All games start with transports in all three states so mining income
 arrives quickly and the player can see the system working immediately.
+
+**Note added with the Luna/Belt craft-type split (see section 4a):**
+the "Docked" row below predates that split and doesn't say how many
+of the docked craft are Luna-type versus Belt-type. A roughly even
+split is reasonable (e.g. Easy's 6 docked → 3 Luna, 3 Belt), but
+Claude Code should confirm this rather than assume if it matters for
+save-compatibility with any already-built saves.
 
 | State | Easy | Moderate | Hard |
 |---|---|---|---|

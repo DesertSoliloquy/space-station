@@ -14,7 +14,9 @@ import {
   buildTransportationDirectorBriefing,
   WEAR_THRESHOLD_LOOPS,
   MAX_TRANSPORTS_BY_DIFFICULTY,
-  WORN_MINING_CRAFT_SELL_VALUE,
+  computeMiningCraftSellValue,
+  AGE_WEEKS_PER_CYCLE,
+  CONDITION_LOSS_PER_CYCLE,
   MINING_CRAFT_PRICE,
 } from '../engine/mining';
 import { buyEquipment } from '../engine/purchasing';
@@ -62,6 +64,14 @@ async function main() {
   const afterFirstLoop = save.ships.find((s) => s.id === lunaCraft.id)!;
   assert(afterFirstLoop.status === 'docked', 'a craft one loop short of the threshold returns to docked, not worn');
   assert(afterFirstLoop.commerceLoopsCompleted === threshold - 1, 'commerceLoopsCompleted is exactly threshold - 1');
+  assert(
+    afterFirstLoop.age === AGE_WEEKS_PER_CYCLE.luna,
+    'space-station-addendum-mining-wear.md: a completed Luna cycle adds exactly AGE_WEEKS_PER_CYCLE.luna (3) weeks of age'
+  );
+  assert(
+    Math.abs(afterFirstLoop.condition - (1 - CONDITION_LOSS_PER_CYCLE.luna)) < 1e-9,
+    'a completed Luna cycle costs exactly CONDITION_LOSS_PER_CYCLE.luna (3%) condition'
+  );
 
   console.log('\n--- The loop that reaches the wear threshold retires the craft instead ---');
   const buyWater2 = buyEquipment(save, 'propellant-tank-water', 0, 2);
@@ -74,6 +84,11 @@ async function main() {
   const wornCraft = save.ships.find((s) => s.id === lunaCraft.id)!;
   assert(wornCraft.status === 'worn', 'the craft that just crossed the wear threshold is now worn, not docked');
   assert(wornCraft.commerceLoopsCompleted === threshold, 'commerceLoopsCompleted equals exactly the wear threshold');
+  assert(wornCraft.age === AGE_WEEKS_PER_CYCLE.luna * 2, 'age accumulates across multiple completed cycles (2 × 3 weeks)');
+  assert(
+    Math.abs(wornCraft.condition - (1 - CONDITION_LOSS_PER_CYCLE.luna * 2)) < 1e-9,
+    'condition loss accumulates across multiple completed cycles (2 × 3%)'
+  );
   const retirementLog = save.stationLog.find((e) => e.relatedEntityId === lunaCraft.id && e.headline.includes('retirement'));
   assert(!!retirementLog, 'a station log entry announced the retirement');
   const saveWithWornCraft = save; // snapshot before the sale below removes the worn craft
@@ -86,17 +101,58 @@ async function main() {
   const treasuryBeforeSale = save.station.treasury;
   const nonWornSaleAttempt = sellMiningCraft(save, save.ships.find((s) => s.status === 'docked')!.id);
   assert(nonWornSaleAttempt.error !== null, 'selling a non-worn craft is rejected');
+  const expectedSellValue = computeMiningCraftSellValue(wornCraft);
+  assert(
+    expectedSellValue !== MINING_CRAFT_PRICE && expectedSellValue > 0 && expectedSellValue < MINING_CRAFT_PRICE,
+    'space-station-addendum-mining-wear.md: sell value is a real fraction of purchase price, not the flat placeholder'
+  );
   const saleResult = sellMiningCraft(save, lunaCraft.id);
   assert(saleResult.error === null, 'selling the worn craft succeeds');
   save = saleResult.save;
-  assert(save.station.treasury === treasuryBeforeSale + WORN_MINING_CRAFT_SELL_VALUE, 'treasury increases by exactly the sell value');
+  assert(
+    Math.abs(save.station.treasury - (treasuryBeforeSale + expectedSellValue)) < 0.01,
+    'treasury increases by exactly purchase cost × condition_factor × age_factor, not a flat number'
+  );
   assert(save.ships.find((s) => s.id === lunaCraft.id)!.status === 'sold', 'the sold craft is marked sold, not deleted');
   assert(
-    save.budgetLedger.some((e) => e.category === 'mining-craft-sale' && e.amount === WORN_MINING_CRAFT_SELL_VALUE),
+    save.budgetLedger.some((e) => e.category === 'mining-craft-sale' && Math.abs(e.amount - expectedSellValue) < 0.01),
     'a mining-craft-sale ledger entry was recorded'
   );
   const resaleAttempt = sellMiningCraft(save, lunaCraft.id);
   assert(resaleAttempt.error !== null, 'a sold craft cannot be sold again');
+
+  console.log('\n--- space-station-addendum-mining-wear.md: a Belt ship wears roughly twice as fast per cycle as a Luna ship ---');
+  assert(CONDITION_LOSS_PER_CYCLE.belt === CONDITION_LOSS_PER_CYCLE.luna * 2, 'documented 2:1 ratio between destinations (6% vs 3%)');
+  let wearSave: SaveGame = {
+    ...save,
+    station: { ...save.station, treasury: 999_999_999_999 },
+    stationInventory: [],
+  };
+  const buyBeltCraft = buyMiningCraft(wearSave, 'belt');
+  assert(buyBeltCraft.error === null, 'buying a Belt craft for the wear-comparison check succeeds');
+  wearSave = buyBeltCraft.save;
+  const beltCraft = wearSave.ships.find((s) => s.type === 'belt-mining-craft' && s.status === 'docked')!;
+  const buyLead = buyEquipment(wearSave, 'propellant-tank-lead208', 0, 2);
+  assert(buyLead.error === null, 'buying lead-208 propellant for the Belt craft succeeds');
+  wearSave = buyLead.save;
+  const beltDispatch = dispatchShip(wearSave, beltCraft.id);
+  assert(beltDispatch.error === null, 'Belt craft dispatch succeeds');
+  wearSave = beltDispatch.save;
+  // luna: 3 outbound + 1 mining + 3 inbound = 7 weeks; belt: 9 + 2 + 9 = 20 weeks.
+  for (let week = 0; week < 20; week++) wearSave = runWeeklyTick(wearSave);
+  const beltAfterOneLoop = wearSave.ships.find((s) => s.id === beltCraft.id)!;
+  assert(beltAfterOneLoop.commerceLoopsCompleted === 1, 'the Belt craft completed exactly one loop in 20 weeks');
+  assert(beltAfterOneLoop.age === AGE_WEEKS_PER_CYCLE.belt, 'a completed Belt cycle adds exactly AGE_WEEKS_PER_CYCLE.belt (12) weeks of age');
+  assert(
+    Math.abs(beltAfterOneLoop.condition - (1 - CONDITION_LOSS_PER_CYCLE.belt)) < 1e-9,
+    'a completed Belt cycle costs exactly CONDITION_LOSS_PER_CYCLE.belt (6%) condition'
+  );
+  const lunaConditionLoss = 1 - afterFirstLoop.condition;
+  const beltConditionLoss = 1 - beltAfterOneLoop.condition;
+  assert(
+    Math.abs(beltConditionLoss - lunaConditionLoss * 2) < 1e-9,
+    'after one real loop each, the Belt craft lost roughly twice the condition of the Luna craft'
+  );
 
   console.log('\n--- Max transports cap (moderate: 500) ---');
   const maxModerate = MAX_TRANSPORTS_BY_DIFFICULTY.moderate!;

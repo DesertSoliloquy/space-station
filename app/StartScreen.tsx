@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, spacing, radius, shadow, font } from './theme';
 
 const LANDSCAPE_BACKGROUND = require('../assets/screens/start-screen_landscape.webp');
 const PORTRAIT_BACKGROUND = require('../assets/screens/start-screen_portrait.webp');
@@ -68,7 +69,7 @@ export default function StartScreen({ onConfirm }: StartScreenProps) {
             value={stationName}
             onChangeText={setStationName}
             placeholder="Leave blank for “Unnamed Station”"
-            placeholderTextColor="#8a94a6"
+            placeholderTextColor={colors.textSecondary}
             autoCapitalize="words"
             autoCorrect={false}
             maxLength={40}
@@ -79,7 +80,7 @@ export default function StartScreen({ onConfirm }: StartScreenProps) {
             value={directorName}
             onChangeText={setDirectorName}
             placeholder="Leave blank to skip"
-            placeholderTextColor="#8a94a6"
+            placeholderTextColor={colors.textSecondary}
             autoCapitalize="words"
             autoCorrect={false}
             maxLength={40}
@@ -103,7 +104,7 @@ export default function StartScreen({ onConfirm }: StartScreenProps) {
         onRequestClose={() => setHowToVisible(false)}
       >
         <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
+          <View style={[styles.modalCard, shadow.modal]}>
             <Text style={styles.modalTitle}>How To Play</Text>
             <Text style={styles.modalBody}>How-to content coming soon.</Text>
             <Pressable style={styles.confirmButton} onPress={() => setHowToVisible(false)}>
@@ -128,27 +129,28 @@ const styles = StyleSheet.create({
   },
   howToButton: {
     alignSelf: 'flex-end',
-    backgroundColor: 'rgba(10, 14, 24, 0.65)',
-    borderColor: '#4ea8de',
+    backgroundColor: 'rgba(10,14,26,0.65)',
+    borderColor: colors.accent[500],
     borderWidth: 1,
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
+    borderRadius: radius.sm,
+    paddingVertical: spacing[2],
+    paddingHorizontal: spacing[3],
   },
   howToButtonText: {
-    color: '#cfe8ff',
+    color: colors.textSecondary,
     fontSize: 14,
+    fontFamily: font.body,
   },
   titleBlock: {
     alignItems: 'center',
   },
   title: {
-    fontFamily: 'Orbitron_700Bold',
-    color: '#e8f4ff',
+    fontFamily: font.heading700,
+    color: colors.textPrimary,
     fontSize: 40,
     letterSpacing: 4,
     textAlign: 'center',
-    textShadowColor: 'rgba(78, 168, 222, 0.8)',
+    textShadowColor: 'rgba(61,217,245,0.8)',
     textShadowRadius: 16,
     textShadowOffset: { width: 0, height: 0 },
   },
@@ -157,56 +159,57 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   label: {
-    color: '#cfe8ff',
+    color: colors.textSecondary,
     fontSize: 14,
+    fontFamily: font.body,
   },
   input: {
     width: '100%',
     maxWidth: 420,
-    backgroundColor: 'rgba(10, 14, 24, 0.7)',
-    borderColor: '#4ea8de',
+    backgroundColor: 'rgba(10,14,26,0.7)',
+    borderColor: colors.accent[500],
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: radius.sm,
     paddingVertical: 10,
-    paddingHorizontal: 14,
-    color: '#e8f4ff',
+    paddingHorizontal: spacing[3],
+    color: colors.textPrimary,
     fontSize: 16,
+    fontFamily: font.body,
   },
   confirmButton: {
-    backgroundColor: '#2f7bd6',
-    borderRadius: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 32,
+    backgroundColor: colors.accent[500],
+    borderRadius: radius.sm,
+    paddingVertical: spacing[3],
+    paddingHorizontal: spacing[8],
   },
   confirmButtonText: {
-    color: '#fff',
+    color: colors.bg,
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: font.bodySemiBold,
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    backgroundColor: 'rgba(10,14,26,0.7)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 24,
+    padding: spacing[4],
   },
   modalCard: {
-    backgroundColor: '#0e1420',
-    borderColor: '#4ea8de',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 24,
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radius.lg,
+    padding: spacing[6],
     width: '100%',
     maxWidth: 480,
     gap: 16,
   },
   modalTitle: {
-    fontFamily: 'Orbitron_700Bold',
-    color: '#e8f4ff',
+    fontFamily: font.heading700,
+    color: colors.textPrimary,
     fontSize: 20,
   },
   modalBody: {
-    color: '#cfe8ff',
+    color: colors.textSecondary,
     fontSize: 15,
+    fontFamily: font.body,
   },
 });

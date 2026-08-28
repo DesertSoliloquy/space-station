@@ -7,6 +7,7 @@ import { openNodeSqliteDb } from '../data/sqlite/nodeSqliteDriver';
 import { createNewGame } from '../engine/newGame';
 import { runWeeklyTick } from '../engine/tick';
 import { deriveHeatGenerated } from '../engine/ringPhysics';
+import { deriveRingEnergyDemand } from '../engine/energy';
 import { getTotalTouristsOnStation, TOURIST_ROOMS_PER_LEVEL } from '../engine/tourism';
 import { persistSaveGame, loadSaveGame } from '../data/saveGame';
 import type { SaveGame } from '../types';
@@ -54,7 +55,7 @@ async function main() {
     capacityGuests: 600,
     levels: baseRing.levels.map((l) => ({ ...l, id: `${l.id}-tourist`, guestCount: 0 })),
   };
-  const baseHeat = deriveHeatGenerated('tourist-arcade');
+  const baseHeat = deriveHeatGenerated(deriveRingEnergyDemand());
   save = { ...save, rings: [...save.rings, touristRing] };
 
   console.log('\n--- Running 60 ticks: occupancy should grow from 0 toward a steady state, never exceeding capacity ---');

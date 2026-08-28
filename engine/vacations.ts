@@ -24,6 +24,7 @@ import type { CrewLeader, MorningMeetingTask, Ship, StationLogEntry } from '../t
 import { generateId } from './id';
 import { generateShipCallsign, formatShipDisplayName } from './shipNames';
 import { CREW_ROLE_LABELS } from './roleLabels';
+import { countDockedShips } from './dockingBay';
 
 // "periodically" — not a specific rate in the doc. Comparable in cadence to
 // the faction-event pacing constants (engine/factionEvents.ts, ~0.03-0.05).
@@ -110,6 +111,7 @@ export function dispatchVacation(
     estimatedCargoValue: null,
     actualCargoValue: null,
     fuelConsumedTotal: 0,
+    age: 0,
   };
 
   const nextCrewLeaders = leaderId
@@ -126,10 +128,21 @@ export interface VacationTickResult {
 }
 
 /** Weekly tick: counts down in-transit vacation ships, returning the
- * requesting leader to 'active' and the ship to 'docked' on arrival. */
-export function advanceVacationShips(ships: Ship[], crewLeaders: CrewLeader[], nextDate: string): VacationTickResult {
+ * requesting leader to 'active' regardless of docking congestion (the
+ * leader is "back" — space-station-addendum-docking-bay-capacity.md is
+ * about ships waiting, not crew), and the ship to 'docked' if there's a
+ * free bay slot, or 'waiting-to-dock' otherwise (shared pool — see
+ * engine/dockingBay.ts). dockingBayCapacity defaults to Infinity for
+ * callers that don't care about docking congestion. */
+export function advanceVacationShips(
+  ships: Ship[],
+  crewLeaders: CrewLeader[],
+  nextDate: string,
+  dockingBayCapacity = Infinity
+): VacationTickResult {
   const logEntries: StationLogEntry[] = [];
   let nextCrewLeaders = crewLeaders;
+  let dockedCount = countDockedShips(ships);
 
   const nextShips = ships.map((ship): Ship => {
     if (ship.type !== 'earth-transport' && ship.type !== 'luna-transport') return ship;
@@ -153,7 +166,21 @@ export function advanceVacationShips(ships: Ship[], crewLeaders: CrewLeader[], n
         imageId: null,
       });
     }
-    return { ...ship, status: 'docked', weeksUntilArrival: null, location: 'docking-bay' };
+
+    if (dockedCount < dockingBayCapacity) {
+      dockedCount += 1;
+      return { ...ship, status: 'docked', weeksUntilArrival: null, location: 'docking-bay' };
+    }
+    logEntries.push({
+      id: generateId(),
+      date: nextDate,
+      category: 'vacation',
+      headline: `${displayName} holding for a docking slot`,
+      body: `${displayName} is back from ${destinationLabel} but the docking bay is at capacity — it's holding position nearby until a slot opens up.`,
+      relatedEntityId: ship.id,
+      imageId: null,
+    });
+    return { ...ship, status: 'waiting-to-dock', weeksUntilArrival: null, location: 'holding-pattern' };
   });
 
   return { ships: nextShips, crewLeaders: nextCrewLeaders, logEntries };

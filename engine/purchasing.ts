@@ -6,6 +6,7 @@ import { generateId } from './id';
 import { isRestrictedSpending, RESTRICTED_SPENDING_MESSAGE } from './economy';
 import { PROPELLANT_REQUIREMENT } from './mining';
 import { checkMilestones } from './milestones';
+import { ALIEN_POD_ITEM_TYPE, checkMegacorpRefusal } from './energy';
 
 // space-station-phase9-addendum-safety-net.md Part 1 — the one explicit
 // exception to restricted spending, derived from the same source mining
@@ -33,6 +34,18 @@ export function buyEquipment(save: SaveGame, slug: string, variantIndex: number,
     return { save, error: 'Invalid variant selection.', newlyUnlocked: [] };
   }
   if (quantity < 1) return { save, error: 'Quantity must be at least 1.', newlyUnlocked: [] };
+
+  // space-station-addendum-megacorp-refusal.md — checked before the normal
+  // affordability logic, since a refusal is the seller saying no, not a
+  // question of whether the player can pay. One roll per purchase attempt
+  // (this call), not per unit within `quantity` — matches this function's
+  // own "a single StationInventoryItem row for the whole purchase" idiom.
+  if (slug === ALIEN_POD_ITEM_TYPE) {
+    const refusal = checkMegacorpRefusal(save);
+    if (refusal.refused) {
+      return { save: refusal.save, error: refusal.message, newlyUnlocked: [] };
+    }
+  }
 
   const restricted = isRestrictedSpending(save.station.treasury);
   const isExemptPropellant = restricted && PROPELLANT_SLUGS.has(slug);

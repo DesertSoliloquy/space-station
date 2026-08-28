@@ -3,6 +3,7 @@ import type { Ring, RingType } from '../types';
 import { RING_TOTAL_BUILD_COST } from '../engine/economy';
 import { estimateRingMassTons } from '../engine/ringPhysics';
 import { TOURIST_ROOMS_PER_LEVEL, TOURIST_LEVEL_GRAVITY_LABEL } from '../engine/tourism';
+import { colors, spacing, radius, shadow, font } from './theme';
 
 interface RingDetailModalProps {
   ring: Ring | null;
@@ -22,7 +23,7 @@ export default function RingDetailModal({ ring, onClose }: RingDetailModalProps)
   return (
     <Modal visible={!!ring} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.backdrop}>
-        <View style={styles.card}>
+        <View style={[styles.card, shadow.modal]}>
           <Text style={styles.title}>{ring.name}</Text>
           <Text style={styles.subtitle}>Slot {ring.slotIndex} — Tier {ring.tier}</Text>
 
@@ -80,65 +81,66 @@ function Row({ label, value }: { label: string; value: string }) {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    backgroundColor: 'rgba(10,14,26,0.7)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 24,
+    padding: spacing[4],
   },
   card: {
-    backgroundColor: '#0e1420',
-    borderColor: '#4ea8de',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 20,
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radius.lg,
+    padding: spacing[6],
     width: '100%',
     maxWidth: 480,
     maxHeight: '80%',
   },
   title: {
-    fontFamily: 'Orbitron_700Bold',
-    color: '#e8f4ff',
+    fontFamily: font.heading700,
+    color: colors.textPrimary,
     fontSize: 18,
   },
   subtitle: {
-    color: '#8a94a6',
+    color: colors.textSecondary,
     fontSize: 13,
-    marginBottom: 12,
+    fontFamily: font.body,
+    marginBottom: spacing[3],
   },
   sectionTitle: {
-    fontFamily: 'Orbitron_600SemiBold',
-    color: '#4ea8de',
+    fontFamily: font.heading600,
+    color: colors.accent[500],
     fontSize: 12,
     letterSpacing: 1.2,
     textTransform: 'uppercase',
-    marginTop: 12,
-    marginBottom: 6,
+    marginTop: spacing[3],
+    marginBottom: spacing[2],
   },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingVertical: 5,
-    borderBottomColor: '#1a2231',
+    borderBottomColor: colors.divider,
     borderBottomWidth: 1,
   },
   rowLabel: {
-    color: '#cfe8ff',
+    color: colors.textSecondary,
     fontSize: 13,
+    fontFamily: font.body,
     flexShrink: 1,
-    marginRight: 8,
+    marginRight: spacing[2],
   },
   rowValue: {
-    color: '#e8f4ff',
+    color: colors.textPrimary,
     fontSize: 13,
-    fontWeight: '600',
+    fontFamily: font.bodySemiBold,
   },
   closeButton: {
-    marginTop: 12,
+    marginTop: spacing[3],
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: spacing[3],
   },
   closeButtonText: {
-    color: '#8a94a6',
+    color: colors.textSecondary,
     fontSize: 14,
+    fontFamily: font.body,
   },
 });

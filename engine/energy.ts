@@ -18,14 +18,15 @@
 // Purchase screen renders bespoke text-only cards for them, the same way
 // AiLogisticsCard/ProspectingCard aren't generic EquipmentCatalogEntry rows).
 //
-// Numbers below are not specified in the doc — "Exact price not yet set...
-// price it in a similar band to fuel-canister... unless a better anchor
-// turns up" is the doc's own explicit invitation for fuel; everything else
-// (capacities, demand divisor, drift, penalty pacing) is a pacing choice
-// documented inline, per this project's "tune freely" convention.
+// Ring demand, PV/Lagrange expansion output, and generator fuel yield are
+// now fixed values from space-station-addendum-energy-completion.md.
+// Everything else below — fuel price ("Exact price not yet set... price it
+// in a similar band to fuel-canister... unless a better anchor turns up" is
+// the original doc's own explicit invitation), capacities, drift, penalty
+// pacing — remains an undocumented pacing choice, documented inline, per
+// this project's "tune freely" convention.
 import type {
   Ring,
-  RingType,
   Ship,
   StationEnergy,
   StationInventoryItem,
@@ -35,19 +36,19 @@ import type {
   SaveGame,
 } from '../types';
 import { generateId } from './id';
-import { RING_WEEKLY_OPERATING_COST, isRestrictedSpending, RESTRICTED_SPENDING_MESSAGE } from './economy';
+import { isRestrictedSpending, RESTRICTED_SPENDING_MESSAGE } from './economy';
 import { getInventoryQuantity, consumeInventoryQuantity } from './inventory';
+import { deriveHeatGenerated } from './ringPhysics';
 
 // --- Demand ---
 
-// RING_WEEKLY_OPERATING_COST / 400,000 gives a spread of roughly 15-45 EU
-// across ring types — enough variety to read on the energy panel without
-// needing a whole second cost table, mirroring how deriveHeatGenerated
-// derives from the same opex figures elsewhere (engine/ringPhysics.ts).
-const RING_ENERGY_DEMAND_DIVISOR = 400_000;
+// space-station-addendum-energy-completion.md — a flat per-ring figure,
+// replacing the earlier opex-derived 15-45 EU spread now that a real
+// number is specified: "Each active ring demands 100 energy units/week."
+export const RING_ENERGY_DEMAND_EU = 100;
 
-export function deriveRingEnergyDemand(type: RingType): number {
-  return RING_WEEKLY_OPERATING_COST[type] / RING_ENERGY_DEMAND_DIVISOR;
+export function deriveRingEnergyDemand(): number {
+  return RING_ENERGY_DEMAND_EU;
 }
 
 // space-station-mining-operations.md section 3: "each launch/arrival —
@@ -62,12 +63,29 @@ export function deriveRingEnergyDemand(type: RingType): number {
 const SMALL_CRAFT_DRAW_FACTOR = 0.002;
 
 export function computeEnergyDemand(rings: Ring[], ships: Ship[]): number {
-  const ringDemand = rings
-    .filter((r) => r.status === 'active')
-    .reduce((sum, r) => sum + deriveRingEnergyDemand(r.type), 0);
+  const activeRingCount = rings.filter((r) => r.status === 'active').length;
+  const ringDemand = activeRingCount * deriveRingEnergyDemand();
   const activeShipCount = ships.filter((s) => s.status !== 'docked').length;
   const smallCraftDemand = ringDemand * SMALL_CRAFT_DRAW_FACTOR * activeShipCount;
   return ringDemand + smallCraftDemand;
+}
+
+// --- Heat ---
+
+// space-station-addendum-energy-completion.md — "confirm station energy
+// consumption is actually being converted into the station's waste-heat
+// figures... energy use should produce heat, not exist as a disconnected
+// number." Tourist-arcade rings already get a heat recompute every tick
+// (occupancy-scaled on top of the same deriveHeatGenerated, engine/
+// tourism.ts); this covers every other active ring type, whose
+// heatGenerated/heatRadiated previously stayed frozen at whatever value
+// deriveHeatGenerated returned at construction time.
+export function advanceRingHeat(rings: Ring[]): Ring[] {
+  return rings.map((ring) => {
+    if (ring.status !== 'active' || ring.type === 'tourist-arcade') return ring;
+    const heatGenerated = deriveHeatGenerated(deriveRingEnergyDemand());
+    return { ...ring, heatGenerated, heatRadiated: heatGenerated * ring.radiatorEfficiency };
+  });
 }
 
 // --- Supply ---
@@ -123,19 +141,63 @@ export const ALIEN_POD_ENERGY_OUTPUT = 40;
 // field exists on StationInventoryItem to encode that multiplier
 // distinctly from an ordinary pod's quantity, so this is a deliberate
 // simplification: every owned pod (Foundling included) contributes the
-// same flat ALIEN_POD_ENERGY_OUTPUT. Not modeled: Megacorp's "occasional
-// refusal to sell" monopoly mechanic and the "achievement for affording
-// one" (Part 2) — neither exists anywhere in this codebase yet and both
-// are meaningful scope beyond what this task asked for.
+// same flat ALIEN_POD_ENERGY_OUTPUT. Not modeled: the "achievement for
+// affording one" (Part 2) — meaningful scope beyond what this task asked
+// for. Megacorp's "occasional refusal to sell" monopoly mechanic is now
+// modeled — see checkMegacorpRefusal below (space-station-addendum-
+// megacorp-refusal.md).
 
 // One unit of generator fuel, burned as needed (fractional consumption
 // allowed, same as propellant), covers this many EU of shortfall.
-export const GENERATOR_FUEL_ENERGY_YIELD = 15;
+// space-station-addendum-energy-completion.md: "one tank of generator fuel
+// burns for 300 energy units total."
+export const GENERATOR_FUEL_ENERGY_YIELD = 300;
 // "price it in a similar band to fuel-canister" (fuel-canister is
 // $1,200,000) — a round number in that band.
 export const GENERATOR_FUEL_UNIT_PRICE = 1_000_000;
 export const GENERATOR_FUEL_ITEM_TYPE = 'generator-fuel';
-const ALIEN_POD_ITEM_TYPE = 'alien-energy-pod';
+export const ALIEN_POD_ITEM_TYPE = 'alien-energy-pod';
+
+// --- Megacorp refusal ---
+
+// space-station-addendum-megacorp-refusal.md: "rare... an occasional
+// inconvenience, not a frequent wall." Not specified in the doc — a pacing
+// choice, picked so most purchase attempts go through, and a player buying
+// several pods across a game will very likely see it at least once without
+// it becoming a recurring obstacle.
+const MEGACORP_REFUSAL_CHANCE = 0.08;
+
+export interface MegacorpRefusalCheck {
+  refused: boolean;
+  save: SaveGame;
+  message: string | null;
+}
+
+/** Checked at the top of every alien-energy-pod purchase attempt
+ * (engine/purchasing.ts's buyEquipment). If a refusal is already active,
+ * this attempt is refused too, with the same message and the real
+ * remaining duration — no re-roll. Otherwise rolls a rare chance of a
+ * fresh refusal, which (if it hits) sets the flag for 1 or 2 weeks,
+ * chosen pseudorandomly, decremented once per weekly tick (engine/tick.ts). */
+export function checkMegacorpRefusal(save: SaveGame): MegacorpRefusalCheck {
+  const weeksRemaining = save.station.megacorpRefusalWeeksRemaining;
+  if (weeksRemaining > 0) {
+    return {
+      refused: true,
+      save,
+      message: `Megacorp is refusing to sell alien energy pods to your station right now. Try again in ${weeksRemaining} week${weeksRemaining === 1 ? '' : 's'}.`,
+    };
+  }
+  if (Math.random() < MEGACORP_REFUSAL_CHANCE) {
+    const weeks = Math.random() < 0.5 ? 1 : 2;
+    return {
+      refused: true,
+      save: { ...save, station: { ...save.station, megacorpRefusalWeeksRemaining: weeks } },
+      message: `Megacorp has refused to sell you an alien energy pod this time. Try again in ${weeks} week${weeks === 1 ? '' : 's'}.`,
+    };
+  }
+  return { refused: false, save, message: null };
+}
 
 // --- Shortfall penalty ---
 
@@ -273,10 +335,18 @@ export function scaleIncomeByPenalty(
 
 // Repeatable capacity expansions, same idiom as buySuite/buyEquipment —
 // no numbering, each purchase just adds capacity.
+// space-station-addendum-energy-completion.md: "each PV expansion unit
+// generates 40 energy units/week" and "one Lagrange-solar battery swap
+// provides 150 energy units" — read as the per-purchase capacity add for
+// each of these two flat, permanent expansions (the Lagrange utility's
+// "battery swapping" is flavor language shared with the PV array's own
+// original spec, not a separate consumable — see StationEnergy's own
+// "deliberately NOT scaled by solarFillPercent... flat, steady output"
+// comment in types/energy.ts).
 export const PV_ARRAY_EXPANSION_COST = 150_000_000;
-export const PV_ARRAY_EXPANSION_EU = 50;
+export const PV_ARRAY_EXPANSION_EU = 40;
 export const LAGRANGE_EXPANSION_COST = 220_000_000;
-export const LAGRANGE_EXPANSION_EU = 70;
+export const LAGRANGE_EXPANSION_EU = 150;
 
 export interface EnergyPurchaseResult {
   save: SaveGame;
@@ -301,7 +371,11 @@ export function buyPvArrayExpansion(save: SaveGame): EnergyPurchaseResult {
     save: {
       ...save,
       station: { ...save.station, treasury: save.station.treasury - PV_ARRAY_EXPANSION_COST },
-      stationEnergy: { ...save.stationEnergy, pvArrayCapacity: save.stationEnergy.pvArrayCapacity + PV_ARRAY_EXPANSION_EU },
+      stationEnergy: {
+        ...save.stationEnergy,
+        pvArrayCapacity: save.stationEnergy.pvArrayCapacity + PV_ARRAY_EXPANSION_EU,
+        pvExpansionsPurchased: save.stationEnergy.pvExpansionsPurchased + 1,
+      },
       budgetLedger: [...save.budgetLedger, ledgerEntry],
     },
   };

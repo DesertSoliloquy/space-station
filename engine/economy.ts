@@ -96,11 +96,17 @@ const IDLE_SHIP_STATUSES = new Set(['under-repair', 'lost', 'worn', 'sold']);
 
 /** Sum of weekly operating costs across the fleet — active rate for ships
  * mid-mission (any status besides docked/idle), docked rate for docked
- * ships, nothing for retired/inoperable ones. */
+ * ships (and a ship holding position waiting for a docking-bay slot —
+ * space-station-addendum-docking-bay-capacity.md — it isn't burning fuel
+ * on a run, closer to idling than active transit), nothing for retired/
+ * inoperable ones. */
 export function computeWeeklyShipOperatingExpense(ships: Ship[]): number {
   return ships.reduce((total, ship) => {
     if (IDLE_SHIP_STATUSES.has(ship.status)) return total;
-    const rate = ship.status === 'docked' ? SHIP_WEEKLY_OPEX_DOCKED[ship.type] : SHIP_WEEKLY_OPEX_ACTIVE[ship.type];
+    const rate =
+      ship.status === 'docked' || ship.status === 'waiting-to-dock'
+        ? SHIP_WEEKLY_OPEX_DOCKED[ship.type]
+        : SHIP_WEEKLY_OPEX_ACTIVE[ship.type];
     return total + rate;
   }, 0);
 }

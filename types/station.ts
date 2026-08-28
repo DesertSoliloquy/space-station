@@ -50,6 +50,11 @@ export interface Station {
    * design doc specifies this cadence, it's a direct instruction, not an
    * invented number. */
   nextUnionNegotiationDate: GameDate;
+  /** space-station-addendum-megacorp-refusal.md — Megacorp's alien-energy-
+   * pod monopoly occasionally refuses to sell. >0 means every alien-energy-
+   * pod purchase attempt is refused; decrements by 1 each tick, floored
+   * at 0 (not refused). */
+  megacorpRefusalWeeksRemaining: number;
 }
 
 /** Central hub structure. One row per station. */

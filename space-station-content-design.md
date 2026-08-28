@@ -116,9 +116,59 @@ propellant (cheaper).
 Law mandates public financial disclosures from all stations, viewable by
 the player for comparison against rivals.
 
+## Production, consumption, and display — added late, previously undefined
+
+The four sources above were only ever a concept list — no production
+figures, consumption tracking, purchasable generator fuel, or display
+existed anywhere until now.
+
+**Demand:** each active ring consumes a baseline energy amount; small
+craft launches and dockings add small cosmetic-level draws (see
+`space-station-mining-operations.md` section 3). Total demand is the
+sum of all of these each tick.
+
+**Supply:** PV array and Lagrange solar contribute based on their
+current fill/capacity; alien quark-gluon batteries contribute a
+steady high output once owned; the fuel-burning generator only
+activates and contributes when the other three don't cover total
+demand — it's the backstop, not an always-on source.
+
+**Generator fuel** is a new purchasable item — separate from
+propellant tanks, separate from the retired mining-operations.md fuel
+concept. Exact price not yet set; price it in a similar band to
+`fuel-canister` from the equipment manifest (economics.md section 21)
+unless a better anchor turns up.
+
+**Shortfall handling — mirrors the financial safety net's philosophy,
+not a hard failure state:** if total demand exceeds total supply even
+with the generator burning fuel (generator fuel exhausted, or supply
+still short), don't blackout or hard-fail anything. Instead: an early
+warning from the Director of Engineering at the morning meeting once
+reserves run low, and if an actual shortfall happens, a mild, visible,
+recoverable ring-efficiency penalty (a small hit to output/comfort,
+not a game-ending state) until supply catches up. Time never stops for
+this either, same principle as the financial safety net.
+
+**Display:** a station energy panel — could live on the Status screen
+or its own tab — showing current total production, total consumption,
+and the breakdown by source, updating live each tick.
+
 ---
 
 # Part 4 — Special systems
+
+## 4.0 Earth/Luna vacation approvals — new, his idea
+
+Crew (and possibly tourists, if it extends naturally) can periodically
+request vacation trips to Earth or Luna, surfaced at the morning
+meeting the same way any other approvable task is — a real decision,
+not automatic. Approving dispatches an Earth transport ($280M,
+economics.md section 4) or Luna transport ($95M) for the trip; both
+ship types have existed in the pricing table with no gameplay function
+until this. Reuses the existing morning-meeting approve/reject
+machinery and the existing ship-dispatch/ETA system rather than
+needing anything new built underneath it — this is a content addition
+on top of established mechanics, not a new system.
 
 ## 4.1 Neighbor station catastrophic failure (rare event)
 

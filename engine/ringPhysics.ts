@@ -3,8 +3,7 @@
 // both rise with distance from the spindle. This linear approximation is a
 // stand-in until the station's real ring-radius layout is designed; nothing
 // downstream depends on the exact curve, only that it's monotonic.
-import type { RingLevel, RingType } from '../types';
-import { RING_WEEKLY_OPERATING_COST } from './economy';
+import type { RingLevel } from '../types';
 import { generateId } from './id';
 
 export function deriveGravityLevel(slotIndex: number): number {
@@ -15,11 +14,18 @@ export function deriveEdgeSpeed(slotIndex: number): number {
   return deriveGravityLevel(slotIndex) * 200; // m/s, placeholder scale
 }
 
-/** Cosmetic heat generation (joules/tick), scaled off the ring's weekly
- * operating cost as a stand-in for "how much activity happens in it" — see
+// space-station-addendum-energy-completion.md — heat is now derived from a
+// ring's actual weekly energy demand (engine/energy.ts's
+// deriveRingEnergyDemand) rather than its $ operating cost, so it tracks
+// real energy use instead of sitting as a disconnected number. Conversion
+// factor is a pacing choice, picked to keep displayed heat in roughly the
+// same ~10,000 joules/tick range players already saw pre-addendum.
+const HEAT_JOULES_PER_ENERGY_UNIT = 100;
+
+/** Cosmetic heat generation (joules/tick) — see
  * space-station-phase1-data-model.md section 2.1a (thermal display, cosmetic only). */
-export function deriveHeatGenerated(ringType: RingType): number {
-  return RING_WEEKLY_OPERATING_COST[ringType] / 1000;
+export function deriveHeatGenerated(energyDemandEU: number): number {
+  return energyDemandEU * HEAT_JOULES_PER_ENERGY_UNIT;
 }
 
 const RING_LEVEL_COUNT = 3; // precedent: tourist rings have 3 levels (space-station-economics.md section 2)
