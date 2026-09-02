@@ -3,7 +3,14 @@ import { Alert, Image, Platform, Pressable, ScrollView, StyleSheet, Text, ToastA
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAudioPlayer } from 'expo-audio';
 import { EQUIPMENT_CATALOG, AI_LOGISTICS_TIERS, type EquipmentCatalogEntry, type PurchaseCategory } from '../engine/equipmentCatalog';
-import { EQUIPMENT_IMAGES, AI_LOGISTICS_IMAGE } from './equipmentArt';
+import {
+  EQUIPMENT_IMAGES,
+  AI_LOGISTICS_IMAGE,
+  PV_ARRAY_EXPANSION_IMAGE,
+  LAGRANGE_SOLAR_UTILITY_IMAGE,
+  GENERATOR_FUEL_IMAGE,
+  DOCKING_BAY_EXPANSION_IMAGE,
+} from './equipmentArt';
 import { SUITE_IMAGES } from './suiteArt';
 import { OUTER_PLANET_TRANSPORT_IMAGE } from './transportArt';
 import { ALL_SUITE_NUMBERS, SUITE_PURCHASE_COST, SUITE_WEEKLY_MAINTENANCE, SUITE_WEEKLY_RENTAL_RATE } from '../engine/suites';
@@ -16,6 +23,7 @@ import {
   GENERATOR_FUEL_UNIT_PRICE,
   GENERATOR_FUEL_ENERGY_YIELD,
 } from '../engine/energy';
+import { DOCKING_BAY_EXPANSION_COST, DOCKING_BAY_CAPACITY_PER_TIER } from '../engine/dockingBay';
 import { getInventoryQuantity } from '../engine/inventory';
 import { useGameStore } from '../store/gameStore';
 import type { SqlDatabase } from '../data/sqlite/types';
@@ -45,7 +53,14 @@ const CATEGORY_LABELS: Record<PurchaseCategory, string> = {
   security: 'Security',
   farming: 'Farming',
   'it-services': 'IT Services',
-  'small-craft-bay': 'Small Craft Bay',
+  // Renamed from "Small Craft Bay" — this tab now sells the docking-bay
+  // capacity expansion (engine/dockingBay.ts's expandDockingBay, moved
+  // here from Mining Operations) rather than Small Craft Bay Equipment.
+  // The PurchaseCategory slug stays 'small-craft-bay' internally (still a
+  // real, still-catalogued equipment item — see engine/equipmentCatalog.ts
+  // — just no longer reachable from this screen) to avoid touching the
+  // catalog data model or scripts/verify-phase6a.ts's affordability test.
+  'small-craft-bay': 'Docking Bay',
 };
 
 const CATEGORY_NOTES: Record<PurchaseCategory, string> = {
@@ -56,7 +71,7 @@ const CATEGORY_NOTES: Record<PurchaseCategory, string> = {
   security: 'Checkpoints and incident response.',
   farming: 'Offsets what you have to ship up.',
   'it-services': 'Guest network and station systems.',
-  'small-craft-bay': 'Small-craft bay equipment.',
+  'small-craft-bay': 'Expand docking bay capacity.',
 };
 
 const CATEGORY_ORDER: PurchaseCategory[] = [
@@ -91,6 +106,7 @@ type CartLine =
   | { kind: 'pv-expansion'; quantity: number }
   | { kind: 'lagrange-expansion'; quantity: number }
   | { kind: 'generator-fuel'; quantity: number }
+  | { kind: 'docking-bay-expansion'; quantity: number }
   | { kind: 'ai-logistics'; weeks: 1 | 4 | 12; quantity: number }
   | { kind: 'prospecting'; tier: GrubstakeTier; quantity: number };
 
@@ -141,6 +157,8 @@ function describeCartLine(line: CartLine): CartLineInfo | null {
       return { name: 'Lagrange Solar Utility', unitPrice: LAGRANGE_EXPANSION_COST };
     case 'generator-fuel':
       return { name: 'Generator Fuel', unitPrice: GENERATOR_FUEL_UNIT_PRICE };
+    case 'docking-bay-expansion':
+      return { name: 'Docking Bay Expansion', unitPrice: DOCKING_BAY_EXPANSION_COST };
     case 'ai-logistics': {
       const tier = AI_LOGISTICS_TIERS.find((t) => t.weeks === line.weeks);
       return tier ? { name: `AI Logistics (${line.weeks} wk)`, unitPrice: tier.price } : null;
@@ -180,10 +198,16 @@ export default function PurchasingTab({ db, treasury, orbitalSuites, stationInve
   const buyPvArrayExpansion = useGameStore((s) => s.buyPvArrayExpansion);
   const buyLagrangeExpansion = useGameStore((s) => s.buyLagrangeExpansion);
   const buyGeneratorFuel = useGameStore((s) => s.buyGeneratorFuel);
+  const expandDockingBay = useGameStore((s) => s.expandDockingBay);
   const [activeCategory, setActiveCategory] = useState<TabCategory>('suites');
   const [cart, setCart] = useState<Record<string, CartLine>>({});
   const [buyMessage, setBuyMessage] = useState('');
   const [zoomedImage, setZoomedImage] = useState<number | null>(null);
+  // Guards against a second tap starting a second run through the cart
+  // (each line is its own SQLite transaction) before the first finishes —
+  // same purpose as gameStore's isAdvancingWeek, kept local here since
+  // nothing outside this button can trigger a purchase.
+  const [isConfirming, setIsConfirming] = useState(false);
   const pingPlayer = useAudioPlayer(require('../assets/sounds/ping.wav'));
 
   const notifyPurchase = (message: string) => {
@@ -230,6 +254,11 @@ export default function PurchasingTab({ db, treasury, orbitalSuites, stationInve
 
   const handleAddGeneratorFuelToCart = (quantity: number) => {
     bumpQuantity(setCart, 'generator-fuel', quantity, (q) => ({ kind: 'generator-fuel', quantity: q }));
+    setBuyMessage('');
+  };
+
+  const handleAddDockingBayExpansion = () => {
+    bumpQuantity(setCart, 'docking-bay-expansion', 1, (quantity) => ({ kind: 'docking-bay-expansion', quantity }));
     setBuyMessage('');
   };
 
@@ -289,9 +318,11 @@ export default function PurchasingTab({ db, treasury, orbitalSuites, stationInve
     .filter((x): x is DisplayCartLine => x !== null);
   const cartTotal = cartLines.reduce((sum, { lineTotal }) => sum + lineTotal, 0);
   const cashAfter = treasury - cartTotal;
-  const confirmDisabled = cartLines.length === 0 || cashAfter < 0;
+  const confirmDisabled = cartLines.length === 0 || cashAfter < 0 || isConfirming;
 
   const handleConfirmOrder = async () => {
+    if (isConfirming) return;
+    setIsConfirming(true);
     const milestonesBefore = milestones.length;
     try {
       for (const { line } of cartLines) {
@@ -305,6 +336,9 @@ export default function PurchasingTab({ db, treasury, orbitalSuites, stationInve
             break;
           case 'generator-fuel':
             error = await buyGeneratorFuel(db, line.quantity);
+            break;
+          case 'docking-bay-expansion':
+            for (let i = 0; i < line.quantity && !error; i++) error = await expandDockingBay(db);
             break;
           case 'pv-expansion':
             for (let i = 0; i < line.quantity && !error; i++) error = await buyPvArrayExpansion(db);
@@ -330,6 +364,8 @@ export default function PurchasingTab({ db, treasury, orbitalSuites, stationInve
       notifyIfMilestoneUnlocked(milestonesBefore);
     } catch (err) {
       Alert.alert('Order failed', err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsConfirming(false);
     }
   };
 
@@ -388,30 +424,41 @@ export default function PurchasingTab({ db, treasury, orbitalSuites, stationInve
                 <EnergyExpansionCard
                   label="PV Array Expansion"
                   description="Station-mounted solar panels — cheaper, but output rises and falls with solar/orbital conditions."
+                  image={PV_ARRAY_EXPANSION_IMAGE}
                   cost={PV_ARRAY_EXPANSION_COST}
                   euGained={PV_ARRAY_EXPANSION_EU}
                   treasury={treasury}
                   cartTotal={cartTotal}
                   onAdd={handleAddPvExpansion}
+                  onZoom={setZoomedImage}
                 />
                 <EnergyExpansionCard
                   label="Lagrange Solar Utility"
                   description="Solar collection at a Lagrange point — pricier, but steady, full-capacity output at all times."
+                  image={LAGRANGE_SOLAR_UTILITY_IMAGE}
                   cost={LAGRANGE_EXPANSION_COST}
                   euGained={LAGRANGE_EXPANSION_EU}
                   treasury={treasury}
                   cartTotal={cartTotal}
                   onAdd={handleAddLagrangeExpansion}
+                  onZoom={setZoomedImage}
                 />
                 <GeneratorFuelCard
                   onHand={getInventoryQuantity(stationInventory, 'generator-fuel')}
                   treasury={treasury}
                   cartTotal={cartTotal}
                   onAdd={handleAddGeneratorFuelToCart}
+                  onZoom={setZoomedImage}
                 />
               </>
             )}
-            {CATEGORY_ORDER.includes(activeCategory as PurchaseCategory) && (
+            {activeCategory === 'small-craft-bay' && (
+              <DockingBayExpansionCard treasury={treasury} cartTotal={cartTotal} onAdd={handleAddDockingBayExpansion} onZoom={setZoomedImage} />
+            )}
+            {/* 'small-craft-bay' excluded here — its Purchasing-tab slot now
+                shows the docking-bay expansion above instead of the old
+                Small Craft Bay Equipment catalog item. */}
+            {CATEGORY_ORDER.includes(activeCategory as PurchaseCategory) && activeCategory !== 'small-craft-bay' && (
               <>
                 {EQUIPMENT_CATALOG.filter((e) => e.category === activeCategory).map((entry) => (
                   <EquipmentCard
@@ -471,7 +518,7 @@ export default function PurchasingTab({ db, treasury, orbitalSuites, stationInve
           <View style={styles.cashAfterRow}>
             <Text style={styles.categoryNote}>Cash after purchase</Text>
             <Text style={[styles.cashAfterValue, cashAfter < 0 && styles.cashAfterNegative]}>
-              ${cashAfter.toLocaleString()}
+              ${Math.round(cashAfter).toLocaleString()}
             </Text>
           </View>
           <Pressable
@@ -479,7 +526,7 @@ export default function PurchasingTab({ db, treasury, orbitalSuites, stationInve
             disabled={confirmDisabled}
             onPress={handleConfirmOrder}
           >
-            <Text style={styles.confirmButtonText}>Confirm purchase</Text>
+            <Text style={styles.confirmButtonText}>{isConfirming ? 'Placing order…' : 'Confirm purchase'}</Text>
           </Pressable>
           {!!buyMessage && <Text style={styles.buyMessage}>{buyMessage}</Text>}
         </View>
@@ -614,28 +661,66 @@ function AiLogisticsCard({
 function EnergyExpansionCard({
   label,
   description,
+  image,
   cost,
   euGained,
   treasury,
   cartTotal,
   onAdd,
+  onZoom,
 }: {
   label: string;
   description: string;
+  image: number;
   cost: number;
   euGained: number;
   treasury: number;
   cartTotal: number;
   onAdd: () => void;
+  onZoom: (image: number) => void;
 }) {
   const affordable = treasury - cartTotal >= cost;
   return (
     <View style={styles.card}>
       <Text style={styles.cardLabel}>{label}</Text>
+      <Pressable onPress={() => onZoom(image)}>
+        <Image source={image} style={styles.thumbLarge} resizeMode="contain" />
+      </Pressable>
       <Text style={styles.cardDescription}>{description}</Text>
       <Text style={styles.cardPrice}>+{euGained} EU capacity</Text>
       <Pressable style={[styles.buyButton, !affordable && styles.buyButtonDisabled]} onPress={onAdd}>
         <Text style={styles.buyButtonText}>Add (${cost.toLocaleString()})</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+// Moved here from the Mining Operations tab's "Expand Docking Bay" button
+// (same engine/dockingBay.ts expandDockingBay call, same cost/capacity
+// constants) so it can go through the cart/Confirm-purchase flow like
+// every other capital item on this screen.
+function DockingBayExpansionCard({
+  treasury,
+  cartTotal,
+  onAdd,
+  onZoom,
+}: {
+  treasury: number;
+  cartTotal: number;
+  onAdd: () => void;
+  onZoom: (image: number) => void;
+}) {
+  const affordable = treasury - cartTotal >= DOCKING_BAY_EXPANSION_COST;
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardLabel}>Expand Docking Bay</Text>
+      <Pressable onPress={() => onZoom(DOCKING_BAY_EXPANSION_IMAGE)}>
+        <Image source={DOCKING_BAY_EXPANSION_IMAGE} style={styles.thumbLarge} resizeMode="contain" />
+      </Pressable>
+      <Text style={styles.cardDescription}>Adds another tier to the docking bay ring, raising docked-ship capacity.</Text>
+      <Text style={styles.cardPrice}>+{DOCKING_BAY_CAPACITY_PER_TIER} capacity</Text>
+      <Pressable style={[styles.buyButton, !affordable && styles.buyButtonDisabled]} onPress={onAdd}>
+        <Text style={styles.buyButtonText}>Add (${DOCKING_BAY_EXPANSION_COST.toLocaleString()})</Text>
       </Pressable>
     </View>
   );
@@ -646,11 +731,13 @@ function GeneratorFuelCard({
   treasury,
   cartTotal,
   onAdd,
+  onZoom,
 }: {
   onHand: number;
   treasury: number;
   cartTotal: number;
   onAdd: (quantity: number) => void;
+  onZoom: (image: number) => void;
 }) {
   const [quantity, setQuantity] = useState(1);
   const totalCost = GENERATOR_FUEL_UNIT_PRICE * quantity;
@@ -658,6 +745,9 @@ function GeneratorFuelCard({
   return (
     <View style={styles.card}>
       <Text style={styles.cardLabel}>Generator Fuel</Text>
+      <Pressable onPress={() => onZoom(GENERATOR_FUEL_IMAGE)}>
+        <Image source={GENERATOR_FUEL_IMAGE} style={styles.thumbLarge} resizeMode="contain" />
+      </Pressable>
       <Text style={styles.cardDescription}>
         Powers the backup generator once solar and battery supply fall short — each unit covers{' '}
         {GENERATOR_FUEL_ENERGY_YIELD} EU of shortfall.

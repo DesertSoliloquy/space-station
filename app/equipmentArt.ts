@@ -65,3 +65,15 @@ export const EQUIPMENT_IMAGES: Record<string, number[]> = {
 };
 
 export const AI_LOGISTICS_IMAGE = require('../assets/equipment/it-services/ai-logistics-contract_landscape.webp');
+
+// space-station-note-missing-art.md — these three energy-tab items were
+// text-only until this art was delivered.
+export const PV_ARRAY_EXPANSION_IMAGE = require('../assets/equipment/power-fuel/pv-array-expansion_landscape.webp');
+export const LAGRANGE_SOLAR_UTILITY_IMAGE = require('../assets/equipment/power-fuel/lagrange-solar-battery_landscape.webp');
+export const GENERATOR_FUEL_IMAGE = require('../assets/equipment/power-fuel/generator-fuel_landscape.webp');
+
+// The docking-bay capacity expansion (engine/dockingBay.ts) moved onto its
+// own Purchasing-tab card in place of the old Small Craft Bay Equipment
+// slot — reusing the same art since it's the same physical space, not the
+// still-existing, now UI-unreachable 'small-craft-bay' equipment item.
+export const DOCKING_BAY_EXPANSION_IMAGE = require('../assets/equipment/small-craft-bay/small_craft_bay_landscape.webp');

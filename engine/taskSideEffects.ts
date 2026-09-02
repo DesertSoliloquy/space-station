@@ -6,9 +6,9 @@
 import type { SaveGame, MorningMeetingTask, StationInventoryItem, StationLogEntry } from '../types';
 import { approvePatent, rejectPatent, clearResearchInterference } from './patents';
 import { resolveMiningInterferenceEarly, grantBlackMarketGoods } from './factionEvents';
-import { dispatchVacation } from './vacations';
-import { formatShipDisplayName } from './shipNames';
+import { dispatchVacation, VACATION_DURATION_WEEKS } from './vacations';
 import { generateId } from './id';
+import { SELLABLE_ITEM_LABELS } from './inventory';
 
 // space-station-phase8-prospecting-aliens.md — approving "keep the find"
 // tasks (Finders Keepers?, Bottled Voices) has no cost/item attached, just
@@ -36,25 +36,63 @@ function grantFoundlingPod(save: SaveGame, task: MorningMeetingTask): SaveGame {
   return { ...save, stationInventory: [...save.stationInventory, item] };
 }
 
-// space-station-content-design.md Part 4.0 — dispatches the Earth/Luna
-// transport and puts the requesting leader 'on-vacation'; the return trip
-// is handled separately by engine/vacations.ts's advanceVacationShips,
-// called each tick.
+// space-station-content-design.md Part 4.0, corrected by space-station-
+// fix-vacation-ships.md — puts the requesting leader 'on-vacation' with a
+// fixed return date; no ship is chartered (vacation capacity is always
+// available, no cost). The return trip is handled separately by
+// engine/vacations.ts's advanceVacationingLeaders, called each tick.
 function dispatchVacationTask(save: SaveGame, task: MorningMeetingTask): SaveGame {
-  const { ships, crewLeaders } = dispatchVacation(save.ships, save.crewLeaders, task, save.station.currentDate);
-  const newShip = ships[ships.length - 1];
+  const crewLeaders = dispatchVacation(save.crewLeaders, task, save.station.currentDate);
   const leader = crewLeaders.find((l) => l.id === task.relatedEntityId);
   const destinationLabel = task.source === 'vacation-earth' ? 'Earth' : 'Luna';
   const logEntry: StationLogEntry = {
     id: generateId(),
     date: save.station.currentDate,
     category: 'vacation',
-    headline: `${formatShipDisplayName(newShip.idInteger, newShip.callsign)} departs for ${destinationLabel}`,
-    body: `${leader?.name ?? 'A crew leader'} has departed on a vacation trip to ${destinationLabel}.`,
-    relatedEntityId: newShip.id,
+    headline: `${leader?.name ?? 'A crew leader'} departs for ${destinationLabel}`,
+    body: `${leader?.name ?? 'A crew leader'} has departed on a ${VACATION_DURATION_WEEKS}-week vacation trip to ${destinationLabel}.`,
+    relatedEntityId: leader?.id ?? null,
     imageId: null,
   };
-  return { ...save, ships, crewLeaders, stationLog: [...save.stationLog, logEntry] };
+  return { ...save, crewLeaders, stationLog: [...save.stationLog, logEntry] };
+}
+
+// space-station-fix-expand-sell-screen.md — approving an equipment-sale
+// task is when the item actually leaves the station (the treasury credit
+// itself is already handled generically by engine/morningMeeting.ts's
+// approveTask, same as every other task's cost/income). Zeroed out in
+// place rather than removed, same "no entity supports deletion through
+// the persistence layer" convention as engine/inventory.ts's
+// consumeInventoryQuantity.
+function completeEquipmentSale(save: SaveGame, task: MorningMeetingTask): SaveGame {
+  const item = save.stationInventory.find((i) => i.id === task.relatedEntityId);
+  if (!item) return save;
+  const label = SELLABLE_ITEM_LABELS[item.itemType] ?? item.itemType;
+  const logEntry: StationLogEntry = {
+    id: generateId(),
+    date: save.station.currentDate,
+    category: 'equipment-sale',
+    headline: `${label} sold`,
+    body: `The station sold its ${label} for $${Math.round(Math.abs(task.cost)).toLocaleString()}.`,
+    relatedEntityId: item.id,
+    imageId: null,
+  };
+  return {
+    ...save,
+    stationInventory: save.stationInventory.map((i) =>
+      i.id === item.id ? { ...i, quantity: 0, purchaseCost: 0, currentSellValue: 0, isListed: false } : i
+    ),
+    stationLog: [...save.stationLog, logEntry],
+  };
+}
+
+// Rejecting a sale listing leaves the item on hand — clear isListed so it
+// can be listed again later rather than staying permanently "pending."
+function clearListedFlag(save: SaveGame, itemId: string): SaveGame {
+  return {
+    ...save,
+    stationInventory: save.stationInventory.map((i) => (i.id === itemId ? { ...i, isListed: false } : i)),
+  };
 }
 
 export function applyTaskApprovalSideEffects(save: SaveGame, task: MorningMeetingTask): SaveGame {
@@ -76,6 +114,8 @@ export function applyTaskApprovalSideEffects(save: SaveGame, task: MorningMeetin
     case 'vacation-earth':
     case 'vacation-luna':
       return dispatchVacationTask(save, task);
+    case 'equipment-sale':
+      return completeEquipmentSale(save, task);
     default:
       return save;
   }
@@ -85,6 +125,8 @@ export function applyTaskRejectionSideEffects(save: SaveGame, task: MorningMeeti
   switch (task.source) {
     case 'science-patent':
       return rejectPatent(save, task);
+    case 'equipment-sale':
+      return task.relatedEntityId ? clearListedFlag(save, task.relatedEntityId) : save;
     default:
       return save;
   }

@@ -32,7 +32,8 @@ export const SCHEMA_STATEMENTS: string[] = [
     celebrity_review_shuffle_queue_json TEXT NOT NULL DEFAULT '[]',
     tourist_review_shuffle_queue_json TEXT NOT NULL DEFAULT '[]',
     next_union_negotiation_date TEXT NOT NULL DEFAULT '1970-01-01',
-    megacorp_refusal_weeks_remaining INTEGER NOT NULL DEFAULT 0
+    megacorp_refusal_weeks_remaining INTEGER NOT NULL DEFAULT 0,
+    food_shortage_weeks INTEGER NOT NULL DEFAULT 0
   )`,
 
   `CREATE TABLE IF NOT EXISTS spindle (
@@ -92,7 +93,8 @@ export const SCHEMA_STATEMENTS: string[] = [
     assigned_ring_id TEXT,
     morale REAL NOT NULL,
     traits_json TEXT NOT NULL,
-    tenure_weeks INTEGER NOT NULL
+    tenure_weeks INTEGER NOT NULL,
+    vacation_return_date TEXT
   )`,
 
   `CREATE TABLE IF NOT EXISTS crew_pools (
@@ -350,6 +352,10 @@ export const MIGRATION_STATEMENTS: string[] = [
   `ALTER TABLE station ADD COLUMN megacorp_refusal_weeks_remaining INTEGER NOT NULL DEFAULT 0`,
   // space-station-addendum-mining-wear.md
   `ALTER TABLE ships ADD COLUMN age INTEGER NOT NULL DEFAULT 0`,
+  // space-station-fix-vacation-ships.md
+  `ALTER TABLE crew_leaders ADD COLUMN vacation_return_date TEXT`,
+  // space-station-fix-resource-consumption-farming.md
+  `ALTER TABLE station ADD COLUMN food_shortage_weeks INTEGER NOT NULL DEFAULT 0`,
 ];
 
 /** Applies every CREATE TABLE statement, then every migration — tolerating

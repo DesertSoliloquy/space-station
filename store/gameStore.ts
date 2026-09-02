@@ -27,6 +27,7 @@ import {
   buyGeneratorFuel as buyGeneratorFuelEngine,
 } from '../engine/energy';
 import { expandDockingBay as expandDockingBayEngine } from '../engine/dockingBay';
+import { listItemForSale as listItemForSaleEngine } from '../engine/sales';
 import type { AiLogisticsTier } from '../engine/equipmentCatalog';
 import type { SaveGame, RingType, SuiteNumber } from '../types';
 
@@ -38,6 +39,14 @@ interface GameStore {
    * 20-real-minute auto-advance timer) starting a second SQLite
    * transaction before the first one commits. */
   isAdvancingWeek: boolean;
+
+  /** space-station-addendum-acknowledged-button.md — keys (StationLogEntry
+   * id, TouristReview id, or the fixed Transportation Director briefing
+   * key) of this week's informational briefing items the player has
+   * tapped "Acknowledged" on. UI-only, never written to SQLite — surviving
+   * tab navigation only requires living in the store, not the save file —
+   * and cleared every tick so new items always start unacknowledged. */
+  acknowledgedBriefIds: Set<string>;
 
   /** Hydrates the store from an existing save file, if one exists. */
   loadFromDb: (db: SqlDatabase) => Promise<void>;
@@ -56,6 +65,9 @@ interface GameStore {
   /** Runs exactly one weekly tick (manual button or the 20-real-minute timer) and persists it. */
   advanceOneWeek: (db: SqlDatabase) => Promise<void>;
 
+  /** Marks an informational briefing item as acknowledged for the current week. */
+  acknowledgeBrief: (id: string) => void;
+
   /** Starts construction on an open slot. Returns an error message on failure, null on success. */
   startRingConstruction: (db: SqlDatabase, slotIndex: number, ringType: RingType) => Promise<string | null>;
 
@@ -67,6 +79,11 @@ interface GameStore {
 
   /** Rejects a pending task with no cost. Returns an error message on failure, null on success. */
   rejectTask: (db: SqlDatabase, taskId: string) => Promise<string | null>;
+
+  /** Lists a station-inventory item for sale, creating a pending morning-meeting
+   * task (approving credits the sale, per economics.md section 14's approval
+   * requirement). Returns an error message on failure, null on success. */
+  listItemForSale: (db: SqlDatabase, itemId: string) => Promise<string | null>;
 
   /** Buys `quantity` of a catalog item's variant. Returns an error message on failure, null on success. */
   buyEquipment: (db: SqlDatabase, slug: string, variantIndex: number, quantity: number) => Promise<string | null>;
@@ -112,6 +129,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   save: null,
   isLoaded: false,
   isAdvancingWeek: false,
+  acknowledgedBriefIds: new Set(),
 
   loadFromDb: async (db) => {
     const save = await loadSaveGame(db);
@@ -149,10 +167,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
     try {
       const nextSave = runWeeklyTick(save);
       await persistSaveGame(db, nextSave);
-      set({ save: nextSave });
+      set({ save: nextSave, acknowledgedBriefIds: new Set() });
     } finally {
       set({ isAdvancingWeek: false });
     }
+  },
+
+  acknowledgeBrief: (id) => {
+    set((state) => ({ acknowledgedBriefIds: new Set(state.acknowledgedBriefIds).add(id) }));
   },
 
   startRingConstruction: async (db, slotIndex, ringType) => {
@@ -188,6 +210,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const { save } = get();
     if (!save) return 'No active game.';
     const result = rejectTaskEngine(save, taskId);
+    if (result.error) return result.error;
+    await persistSaveGame(db, result.save);
+    set({ save: result.save });
+    return null;
+  },
+
+  listItemForSale: async (db, itemId) => {
+    const { save } = get();
+    if (!save) return 'No active game.';
+    const result = listItemForSaleEngine(save, itemId);
     if (result.error) return result.error;
     await persistSaveGame(db, result.save);
     set({ save: result.save });

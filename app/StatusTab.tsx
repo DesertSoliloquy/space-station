@@ -7,6 +7,12 @@ import { CREW_ROLE_LABELS } from '../engine/roleLabels';
 import { sortTaskQueue } from '../engine/morningMeeting';
 import { computeBiweeklyPayroll, getTotalCrewCount, isUnionNegotiationActive } from '../engine/payroll';
 import { getInventoryQuantity } from '../engine/inventory';
+import {
+  computeStationPopulation,
+  computeWeeklyFoodWaterConsumption,
+  computeWeeklyFoodWaterProduction,
+  FARMING_EQUIPMENT_ITEM_TYPE,
+} from '../engine/farming';
 import { getTotalTouristsOnStation } from '../engine/tourism';
 import { TOURIST_LEVEL_WEEKLY_RATE } from '../engine/tourism';
 import { computeEnergyDemand, computePassiveEnergySupply, deriveRingEnergyDemand } from '../engine/energy';
@@ -14,6 +20,7 @@ import { isMiningShipType, buildTransportationDirectorBriefing } from '../engine
 import { MILESTONE_CATALOG } from '../engine/milestones';
 import { computeDockingBayCapacity, countDockedShips } from '../engine/dockingBay';
 import { RING_TOTAL_BUILD_COST } from '../engine/economy';
+import { estimateRingMassTons } from '../engine/ringPhysics';
 import { useGameStore } from '../store/gameStore';
 import type { SqlDatabase } from '../data/sqlite/types';
 import { colors, spacing, radius, shadow, font } from './theme';
@@ -43,7 +50,18 @@ interface DecisionCardData {
   rejectLabel: string;
   onApprove: (() => void) | null;
   onReject: (() => void) | null;
+  /** space-station-addendum-acknowledged-button.md — 'brief' kind only;
+   * approve/reject already serves as acknowledgment for the other kinds. */
+  acknowledged: boolean;
+  onAcknowledge: (() => void) | null;
 }
+
+// space-station-addendum-acknowledged-button.md — the mining/Transportation
+// Director briefing isn't backed by an entity with its own id (it's built
+// fresh from ship/inventory state each render), so it gets one fixed key;
+// resetting acknowledgedBriefIds every tick still gives it a fresh
+// unacknowledged button each week despite the constant key.
+const TRANSPORTATION_BRIEFING_KEY = 'transportation-director-briefing';
 
 const KIND_BAR_COLOR: Record<DecisionKind, string> = {
   urgent: colors.accent2[500],
@@ -70,6 +88,8 @@ export default function StatusTab({ save, db }: StatusTabProps) {
   const rejectTask = useGameStore((s) => s.rejectTask);
   const offerRaise = useGameStore((s) => s.offerRaise);
   const resolveStationEvent = useGameStore((s) => s.resolveStationEvent);
+  const acknowledgedBriefIds = useGameStore((s) => s.acknowledgedBriefIds);
+  const acknowledgeBrief = useGameStore((s) => s.acknowledgeBrief);
   const [pickerSlot, setPickerSlot] = useState<number | null>(null);
   const [selectedRing, setSelectedRing] = useState<Ring | null>(null);
   const [fullDetailRing, setFullDetailRing] = useState<Ring | null>(null);
@@ -90,6 +110,16 @@ export default function StatusTab({ save, db }: StatusTabProps) {
   const dockingBayCapacity = computeDockingBayCapacity(save.rings);
   const dockedShipCount = countDockedShips(save.ships);
 
+  // space-station-fix-display-starting-values-difficulty.md — station-wide
+  // physics aggregate: mass sums every ring's build-cost-derived mass
+  // (same estimateRingMassTons formula RingDetailModal already uses
+  // per-ring), the rest (mass balance, angular momentum, spindle heat)
+  // read directly off save.station/save.spindle.
+  const totalStationMassTons = save.rings.reduce(
+    (sum, r) => sum + estimateRingMassTons(RING_TOTAL_BUILD_COST[r.type as RingType]),
+    0
+  );
+
   const nextPayroll = computeBiweeklyPayroll(
     getTotalCrewCount(save),
     save.station.wageMultiplier,
@@ -99,6 +129,21 @@ export default function StatusTab({ save, db }: StatusTabProps) {
   const occupiedSuiteCount = save.orbitalSuites.filter((s) => s.occupied).length;
 
   const foodWaterOnHand = getInventoryQuantity(save.stationInventory, 'food-water');
+  // space-station-fix-resource-consumption-farming.md — real population-
+  // scaled consumption minus farming production, same formula the tick
+  // (engine/farming.ts) actually drains stores by, so this reads the real
+  // depletion rate rather than a static per-week constant.
+  const stationPopulation = computeStationPopulation(save.crewLeaders, save.crewPools, save.rings, save.orbitalSuites);
+  const netWeeklyFoodWaterConsumption = Math.max(
+    0,
+    computeWeeklyFoodWaterConsumption(stationPopulation) -
+      computeWeeklyFoodWaterProduction(getInventoryQuantity(save.stationInventory, FARMING_EQUIPMENT_ITEM_TYPE))
+  );
+  // 999 reads as "not a real concern" without relying on Infinity's
+  // locale-formatting behavior on-device — farming production is covering
+  // or exceeding consumption, so there's no real countdown happening.
+  const weeksOfFoodWater =
+    netWeeklyFoodWaterConsumption > 0 ? Math.floor(foodWaterOnHand / netWeeklyFoodWaterConsumption) : 999;
   const fuelOnHand = getInventoryQuantity(save.stationInventory, 'fuel-canister');
   const alienPodCount = getInventoryQuantity(save.stationInventory, 'alien-energy-pod');
   const generatorFuelOnHand = getInventoryQuantity(save.stationInventory, 'generator-fuel');
@@ -199,6 +244,8 @@ export default function StatusTab({ save, db }: StatusTabProps) {
     rejectLabel: 'Not this week',
     onApprove: () => handleApprove(task.id),
     onReject: () => handleReject(task.id),
+    acknowledged: false,
+    onAcknowledge: null,
   }));
 
   const eventCards: DecisionCardData[] = pendingStationEvents.map((event: StationEvent) => {
@@ -216,6 +263,8 @@ export default function StatusTab({ save, db }: StatusTabProps) {
       rejectLabel: declineChoice?.label ?? 'Decline',
       onApprove: fundChoice ? () => handleResolveEvent(event.id, fundChoice.id) : null,
       onReject: declineChoice ? () => handleResolveEvent(event.id, declineChoice.id) : null,
+      acknowledged: false,
+      onAcknowledge: null,
     };
   });
 
@@ -231,6 +280,26 @@ export default function StatusTab({ save, db }: StatusTabProps) {
   const energyWarningsThisWeek: StationLogEntry[] = save.stationLog.filter(
     (e) => e.date === save.station.currentDate && e.category === 'energy-warning'
   );
+  // space-station-fix-security-piracy.md — a pirate theft attempt owned
+  // security equipment blocked outright, informational only.
+  const pirateRepelledThisWeek: StationLogEntry[] = save.stationLog.filter(
+    (e) => e.date === save.station.currentDate && e.category === 'pirates-repelled'
+  );
+  // space-station-fix-resource-consumption-farming.md — same "warn first"
+  // philosophy as financial-warning/energy-warning above, so it belongs in
+  // the same brief-card list they do.
+  const foodWarningsThisWeek: StationLogEntry[] = save.stationLog.filter(
+    (e) => e.date === save.station.currentDate && e.category === 'food-warning'
+  );
+
+  // space-station-addendum-acknowledged-button.md — every brief-kind card,
+  // regardless of source, gets acknowledgment wired the same way here
+  // rather than threading store state through logEntryToBrief.
+  const withAcknowledge = (card: DecisionCardData): DecisionCardData => ({
+    ...card,
+    acknowledged: acknowledgedBriefIds.has(card.key),
+    onAcknowledge: () => acknowledgeBrief(card.key),
+  });
 
   const briefCards: DecisionCardData[] = [
     ...lowDotReviewsThisWeek.map(
@@ -249,12 +318,16 @@ export default function StatusTab({ save, db }: StatusTabProps) {
         rejectLabel: '',
         onApprove: null,
         onReject: null,
+        acknowledged: false,
+        onAcknowledge: null,
       })
     ),
     ...suiteStatusEntriesThisWeek.map(logEntryToBrief),
     ...financialWarningsThisWeek.map(logEntryToBrief),
     ...energyWarningsThisWeek.map(logEntryToBrief),
-  ];
+    ...pirateRepelledThisWeek.map(logEntryToBrief),
+    ...foodWarningsThisWeek.map(logEntryToBrief),
+  ].map(withAcknowledge);
 
   const decisionCards = [...eventCards, ...taskCards];
   const actionableCount = decisionCards.length;
@@ -314,7 +387,13 @@ export default function StatusTab({ save, db }: StatusTabProps) {
           </View>
 
           <View style={[styles.card, shadow.resting, { borderLeftWidth: 8, borderLeftColor: colors.neutral[500] }]}>
-            <Text style={styles.cardTitleSmall}>Transportation Director</Text>
+            <View style={styles.decisionHeaderRow}>
+              <Text style={styles.cardTitleSmall}>Transportation Director</Text>
+              <AcknowledgeControl
+                acknowledged={acknowledgedBriefIds.has(TRANSPORTATION_BRIEFING_KEY)}
+                onPress={() => acknowledgeBrief(TRANSPORTATION_BRIEFING_KEY)}
+              />
+            </View>
             {transportationBriefing.map((line, i) => (
               <Text key={i} style={styles.cardBody}>
                 {line}
@@ -406,10 +485,10 @@ export default function StatusTab({ save, db }: StatusTabProps) {
             <Text style={styles.cardTitleSmall}>Stores</Text>
             <View style={styles.storesGrid}>
               <StoreTile
-                value={Math.floor(foodWaterOnHand / 52)}
+                value={weeksOfFoodWater}
                 label="Weeks of food & water"
                 note={`${foodWaterOnHand.toLocaleString()} units`}
-                warn={Math.floor(foodWaterOnHand / 52) < 4}
+                warn={weeksOfFoodWater < 4}
               />
               <StoreTile value={fuelOnHand} label="Fuel canisters" note="Jets burn from this" warn={false} />
               <StoreTile value={generatorFuelOnHand} label="Generator fuel" note="Backup only" warn={false} />
@@ -426,7 +505,11 @@ export default function StatusTab({ save, db }: StatusTabProps) {
             <StatRow label="Tourists on station" value={`${touristsOnStation} / ${touristCapacity}`} />
             <StatRow label="Fleet" value={`${dockedShipCount} docked · ${outboundShips.length} out · ${inboundShips.length} inbound`} />
             <StatRow label="Docking bay" value={`${dockedShipCount} / ${dockingBayCapacity} docked`} />
+            <StatRow label="Station mass" value={`${totalStationMassTons.toLocaleString()} t`} />
             <StatRow label="Mass balance" value={`${Math.round(save.station.massBalance * 100)}%`} />
+            <StatRow label="Total angular momentum" value={`${Math.round(save.station.totalAngularMomentum).toLocaleString()} kg·m²/s`} />
+            <StatRow label="Spindle heat generated" value={`${Math.round(save.spindle.heatGenerated).toLocaleString()} J/tick`} />
+            <StatRow label="Spindle heat radiated" value={`${Math.round(save.spindle.heatRadiated).toLocaleString()} J/tick`} />
             <StatRow label="Radiator efficiency" value={`${Math.round(save.spindle.radiatorEfficiency * 100)}%`} />
             <StatRow label="Private suites" value={`${occupiedSuiteCount} / ${save.orbitalSuites.length} owned`} />
             <StatRow label="Achievements" value={`${save.milestones.length} / ${MILESTONE_CATALOG.length} unlocked`} />
@@ -494,6 +577,8 @@ function logEntryToBrief(entry: StationLogEntry): DecisionCardData {
     rejectLabel: '',
     onApprove: null,
     onReject: null,
+    acknowledged: false,
+    onAcknowledge: null,
   };
 }
 
@@ -525,6 +610,7 @@ function DecisionCard({ item }: { item: DecisionCardData }) {
         </View>
         <Text style={styles.cardMeta}>{item.from}</Text>
         {!!item.costLabel && <Text style={styles.decisionCost}>{item.costLabel}</Text>}
+        {item.onAcknowledge && <AcknowledgeControl acknowledged={item.acknowledged} onPress={item.onAcknowledge} />}
       </View>
       <Text style={styles.cardTitleSmall}>{item.title}</Text>
       <Text style={styles.cardBody}>{item.body}</Text>
@@ -544,6 +630,20 @@ function DecisionCard({ item }: { item: DecisionCardData }) {
         </View>
       )}
     </View>
+  );
+}
+
+// space-station-addendum-acknowledged-button.md — informational-only
+// briefing items get this instead of Approve/Reject: tapping it swaps the
+// button for a checkmark in the same position, for this week only.
+function AcknowledgeControl({ acknowledged, onPress }: { acknowledged: boolean; onPress: () => void }) {
+  if (acknowledged) {
+    return <Text style={styles.acknowledgedCheck}>✓ Acknowledged</Text>;
+  }
+  return (
+    <Pressable style={styles.acknowledgeButton} onPress={onPress}>
+      <Text style={styles.acknowledgeButtonText}>Acknowledged</Text>
+    </Pressable>
   );
 }
 
@@ -698,6 +798,24 @@ const styles = StyleSheet.create({
     marginLeft: 'auto',
     color: colors.accent[400],
     fontSize: 14,
+    fontFamily: font.bodySemiBold,
+  },
+  acknowledgeButton: {
+    marginLeft: 'auto',
+    backgroundColor: colors.neutral[700],
+    borderRadius: radius.md * 0.75,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+  },
+  acknowledgeButtonText: {
+    color: colors.textPrimary,
+    fontSize: 12,
+    fontFamily: font.bodySemiBold,
+  },
+  acknowledgedCheck: {
+    marginLeft: 'auto',
+    color: colors.accent[400],
+    fontSize: 12,
     fontFamily: font.bodySemiBold,
   },
   consequenceText: {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SaveGame, Ship } from '../types';
 import {
@@ -9,12 +9,8 @@ import {
   computeMiningCraftSellValue,
   isMiningShipType,
 } from '../engine/mining';
-import {
-  computeDockingBayCapacity,
-  countDockedShips,
-  DOCKING_BAY_EXPANSION_COST,
-  DOCKING_BAY_CAPACITY_PER_TIER,
-} from '../engine/dockingBay';
+import { LUNA_MINING_CRAFT_IMAGE, BELT_MINING_CRAFT_IMAGE } from './transportArt';
+import { computeDockingBayCapacity, countDockedShips } from '../engine/dockingBay';
 import { getInventoryQuantity } from '../engine/inventory';
 import { formatShipDisplayName } from '../engine/shipNames';
 import { useGameStore } from '../store/gameStore';
@@ -34,7 +30,6 @@ export default function MiningOperationsScreen({ db, save }: MiningOperationsScr
   const dispatchShip = useGameStore((s) => s.dispatchShip);
   const buyMiningCraft = useGameStore((s) => s.buyMiningCraft);
   const sellMiningCraft = useGameStore((s) => s.sellMiningCraft);
-  const expandDockingBay = useGameStore((s) => s.expandDockingBay);
   const [lunaQuantity, setLunaQuantity] = useState(1);
   const [beltQuantity, setBeltQuantity] = useState(1);
 
@@ -95,20 +90,11 @@ export default function MiningOperationsScreen({ db, save }: MiningOperationsScr
     }
   };
 
-  const handleExpandDockingBay = async () => {
-    try {
-      const error = await expandDockingBay(db);
-      if (error) Alert.alert('Cannot expand', error);
-    } catch (err) {
-      Alert.alert('Expansion failed', err instanceof Error ? err.message : String(err));
-    }
-  };
-
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
         <Text style={styles.title}>Mining Operations</Text>
-        <Text style={styles.treasury}>${save.station.treasury.toLocaleString()}</Text>
+        <Text style={styles.treasury}>${Math.round(save.station.treasury).toLocaleString()}</Text>
       </View>
 
       <ScrollView
@@ -138,11 +124,6 @@ export default function MiningOperationsScreen({ db, save }: MiningOperationsScr
                 craft, so this reads from the whole fleet even though the
                 rest of this screen is mining-only. */}
             <StatRow label="Docked" value={`${dockedShipCount} / ${dockingBayCapacity}`} />
-            <Pressable style={styles.dispatchButton} onPress={handleExpandDockingBay}>
-              <Text style={styles.dispatchButtonText}>
-                Expand Docking Bay (+{DOCKING_BAY_CAPACITY_PER_TIER} capacity, ${DOCKING_BAY_EXPANSION_COST.toLocaleString()})
-              </Text>
-            </Pressable>
           </Section>
 
           <Section title="Buy mining craft">
@@ -154,6 +135,7 @@ export default function MiningOperationsScreen({ db, save }: MiningOperationsScr
             <View style={styles.buyCraftRow}>
               <BuyCraftControl
                 label="Luna mining craft"
+                image={LUNA_MINING_CRAFT_IMAGE}
                 price={MINING_CRAFT_PRICE}
                 quantity={lunaQuantity}
                 onChangeQuantity={setLunaQuantity}
@@ -161,6 +143,7 @@ export default function MiningOperationsScreen({ db, save }: MiningOperationsScr
               />
               <BuyCraftControl
                 label="Belt mining craft"
+                image={BELT_MINING_CRAFT_IMAGE}
                 price={MINING_CRAFT_PRICE}
                 quantity={beltQuantity}
                 onChangeQuantity={setBeltQuantity}
@@ -261,12 +244,14 @@ export default function MiningOperationsScreen({ db, save }: MiningOperationsScr
 
 function BuyCraftControl({
   label,
+  image,
   price,
   quantity,
   onChangeQuantity,
   onBuy,
 }: {
   label: string;
+  image: number;
   price: number;
   quantity: number;
   onChangeQuantity: (quantity: number) => void;
@@ -275,6 +260,7 @@ function BuyCraftControl({
   return (
     <View style={styles.buyCraftCard}>
       <Text style={styles.shipName}>{label}</Text>
+      <Image source={image} style={styles.craftImage} resizeMode="contain" />
       <Text style={styles.shipDetail}>${price.toLocaleString()} each</Text>
       <View style={styles.stepper}>
         <Pressable style={styles.stepperButton} onPress={() => onChangeQuantity(Math.max(1, quantity - 1))}>
@@ -440,6 +426,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     padding: spacing[3],
     ...shadow.resting,
+  },
+  craftImage: {
+    width: '100%',
+    height: 110,
+    borderRadius: 6,
+    marginVertical: spacing[2],
+    backgroundColor: '#000',
   },
   stepper: {
     flexDirection: 'row',

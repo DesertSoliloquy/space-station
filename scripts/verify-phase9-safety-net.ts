@@ -7,7 +7,9 @@ import { openNodeSqliteDb } from '../data/sqlite/nodeSqliteDriver';
 import { createNewGame } from '../engine/newGame';
 import { runWeeklyTick } from '../engine/tick';
 import { buyEquipment, buyAiLogistics } from '../engine/purchasing';
-import { startRingConstruction } from '../engine/ringConstruction';
+import { startRingConstruction, getOpenSlots } from '../engine/ringConstruction';
+import { estimateRingMassTons } from '../engine/ringPhysics';
+import { RING_TOTAL_BUILD_COST } from '../engine/economy';
 import { buySuite } from '../engine/suites';
 import { isRestrictedSpending, RESTRICTED_SPENDING_MESSAGE } from '../engine/economy';
 import { persistSaveGame, loadSaveGame } from '../data/saveGame';
@@ -44,6 +46,30 @@ async function main() {
     save.rings.every((r) => r.heatRadiated === r.heatGenerated * r.radiatorEfficiency),
     'every mandatory ring\'s heatRadiated matches heatGenerated × radiatorEfficiency, same formula as player-built rings'
   );
+
+  console.log('\n--- space-station-fix-display-starting-values-difficulty.md: station-wide physics aggregate is now wired up ---');
+  assert(save.spindle.heatGenerated === 0 && save.station.totalAngularMomentum === 0, "a fresh, un-ticked game's physics aggregate starts at 0 (sanity check before the tick)");
+  const tickedOnce = runWeeklyTick(save);
+  assert(tickedOnce.spindle.heatGenerated > 0, "the spindle's heatGenerated is now a real, non-zero value after a tick");
+  assert(
+    Math.abs(tickedOnce.spindle.heatRadiated - tickedOnce.spindle.heatGenerated * tickedOnce.spindle.radiatorEfficiency) < 1e-9,
+    "the spindle's heatRadiated matches heatGenerated × radiatorEfficiency, same formula as rings"
+  );
+  // Angular momentum's ship-docking contribution depends on this week's
+  // random ship-arrival distribution, so start a ring under construction
+  // to guarantee a non-zero, deterministic contribution (construction
+  // material delivered every week of the build).
+  const openSlot = getOpenSlots(save.rings)[0];
+  const underConstructionResult = startRingConstruction(save, openSlot, 'agriculture');
+  assert(underConstructionResult.error === null, 'starting a new ring under construction succeeds, to exercise the mass-delivery trigger');
+  const withConstruction = runWeeklyTick(underConstructionResult.save);
+  assert(
+    withConstruction.station.totalAngularMomentum > 0,
+    'totalAngularMomentum is now a real, non-zero value once there is real mass movement (construction material delivered) to react to'
+  );
+
+  const totalStationMassTons = save.rings.reduce((sum, r) => sum + estimateRingMassTons(RING_TOTAL_BUILD_COST[r.type]), 0);
+  assert(totalStationMassTons > 0, 'aggregated station mass (per-ring build-cost-derived mass, summed) is a real non-zero value');
 
   console.log('\n--- Restricted spending: forced negative treasury ---');
   const broke: SaveGame = { ...save, station: { ...save.station, treasury: -1_000_000 } };
@@ -121,6 +147,7 @@ async function main() {
     reloaded.rings.every((r) => r.heatGenerated > 0),
     'ring heatGenerated round-trips as a real non-zero value'
   );
+  assert(reloaded.spindle.heatGenerated === warnedTick.spindle.heatGenerated, "the spindle's heatGenerated round-trips as a real (non-hardcoded-0) value");
 
   console.log('\nAll Phase 9 safety-net checks passed.');
 }

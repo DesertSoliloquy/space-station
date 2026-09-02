@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { RingType } from '../types';
 import { BUILDABLE_RING_TYPES } from '../engine/ringConstruction';
@@ -35,6 +36,19 @@ interface RingTypePickerProps {
 }
 
 export default function RingTypePicker({ visible, slotIndex, treasury, onCancel, onSelect }: RingTypePickerProps) {
+  // space-station-fix-ring-purchase-confirm.md — picking a type used to
+  // purchase immediately; this holds the pick until Confirm is tapped.
+  // Reset whenever the modal closes (Cancel, Android back, or a
+  // completed purchase), so it never carries a stale selection into the
+  // next slot this picker is opened for.
+  const [selectedType, setSelectedType] = useState<RingType | null>(null);
+
+  useEffect(() => {
+    if (!visible) setSelectedType(null);
+  }, [visible]);
+
+  const selectedCost = selectedType ? RING_TOTAL_BUILD_COST[selectedType] : 0;
+
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onCancel}>
       <View style={styles.backdrop}>
@@ -52,12 +66,13 @@ export default function RingTypePicker({ visible, slotIndex, treasury, onCancel,
                 const cost = RING_TOTAL_BUILD_COST[type];
                 const affordable = treasury >= cost;
                 const family = RING_TYPE_FAMILY[type];
+                const selected = selectedType === type;
                 return (
                   <Pressable
                     key={type}
                     disabled={!affordable}
-                    style={[styles.option, !affordable && styles.optionDisabled]}
-                    onPress={() => onSelect(type)}
+                    style={[styles.option, !affordable && styles.optionDisabled, selected && styles.optionSelected]}
+                    onPress={() => setSelectedType((prev) => (prev === type ? null : type))}
                   >
                     <View style={styles.optionHeader}>
                       <View style={[styles.swatch, { borderColor: RING_FAMILY_COLOR[family] }]} />
@@ -73,6 +88,18 @@ export default function RingTypePicker({ visible, slotIndex, treasury, onCancel,
               })}
             </View>
           </ScrollView>
+          <View style={styles.footer}>
+            <Text style={styles.footerSummary}>
+              {selectedType ? `${RING_TYPE_LABELS[selectedType]} — $${selectedCost.toLocaleString()}` : 'Select a ring type above'}
+            </Text>
+            <Pressable
+              style={[styles.confirmButton, !selectedType && styles.confirmButtonDisabled]}
+              disabled={!selectedType}
+              onPress={() => selectedType && onSelect(selectedType)}
+            >
+              <Text style={styles.confirmButtonText}>Confirm</Text>
+            </Pressable>
+          </View>
         </View>
       </View>
     </Modal>
@@ -135,6 +162,9 @@ const styles = StyleSheet.create({
   optionDisabled: {
     opacity: 0.45,
   },
+  optionSelected: {
+    borderColor: colors.accent[500],
+  },
   optionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -165,5 +195,35 @@ const styles = StyleSheet.create({
     fontFamily: font.body,
     marginTop: 6,
     lineHeight: 18,
+  },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[3],
+    marginTop: spacing[4],
+    paddingTop: spacing[3],
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
+  },
+  footerSummary: {
+    flex: 1,
+    color: colors.textSecondary,
+    fontSize: 13,
+    fontFamily: font.body,
+  },
+  confirmButton: {
+    backgroundColor: colors.accent[500],
+    borderRadius: radius.md,
+    paddingVertical: 10,
+    paddingHorizontal: spacing[6],
+    alignItems: 'center',
+  },
+  confirmButtonDisabled: {
+    backgroundColor: colors.neutral[700],
+  },
+  confirmButtonText: {
+    color: colors.bg,
+    fontSize: 14,
+    fontFamily: font.bodySemiBold,
   },
 });

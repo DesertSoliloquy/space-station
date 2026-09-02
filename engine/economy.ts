@@ -124,3 +124,24 @@ export function isRestrictedSpending(treasury: number): boolean {
 
 export const RESTRICTED_SPENDING_MESSAGE =
   'Spending is restricted while the treasury is negative — recover to a positive treasury to resume. (Propellant tank purchases remain allowed.)';
+
+// space-station-economics.md section 14 — the one general sell-price
+// formula, shared by every sellable entity in the game (mining craft,
+// station inventory equipment): sell price = purchase price ×
+// condition_factor × age_factor. condition_factor 0.15 (worn out) to
+// 0.85 (lightly used); age_factor 1.0 (new) declining to 0.4 after 30
+// game-years, converted using this codebase's existing 52-week-year
+// convention (e.g. engine/payroll.ts's UNION_NEGOTIATION_INTERVAL_WEEKS).
+export const SELL_CONDITION_FACTOR_MIN = 0.15;
+export const SELL_CONDITION_FACTOR_MAX = 0.85;
+export const SELL_AGE_FACTOR_MIN = 0.4;
+export const SELL_AGE_FACTOR_FULL_DEPRECIATION_WEEKS = 30 * 52;
+
+export function computeSellValue(purchasePrice: number, condition: number, ageWeeks: number): number {
+  const conditionFactor = SELL_CONDITION_FACTOR_MIN + condition * (SELL_CONDITION_FACTOR_MAX - SELL_CONDITION_FACTOR_MIN);
+  const ageFactor = Math.max(
+    SELL_AGE_FACTOR_MIN,
+    1 - (ageWeeks / SELL_AGE_FACTOR_FULL_DEPRECIATION_WEEKS) * (1 - SELL_AGE_FACTOR_MIN)
+  );
+  return purchasePrice * conditionFactor * ageFactor;
+}

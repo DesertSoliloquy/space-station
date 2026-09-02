@@ -34,6 +34,10 @@ export interface CrewLeader {
   traits: string[];
   /** Game-weeks served in the current role; advances by 1 each weekly tick (Phase 2). */
   tenureWeeks: number;
+  /** space-station-fix-vacation-ships.md — set when status is 'on-vacation'
+   * (approving a vacation request), cleared back to null on return. Vacation
+   * capacity is always available — no ship or fleet-capacity involved. */
+  vacationReturnDate: GameDate | null;
 }
 
 export type RealWageTrend = 'gaining' | 'holding' | 'falling';

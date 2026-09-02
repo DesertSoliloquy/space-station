@@ -39,7 +39,19 @@ export type StationLogCategory =
   | 'energy-warning'
   // space-station-content-design.md Part 4.0 — a vacationing crew leader's
   // transport departing/returning.
-  | 'vacation';
+  | 'vacation'
+  // space-station-fix-expand-sell-screen.md — a station-inventory item
+  // sold after morning-meeting approval.
+  | 'equipment-sale'
+  // space-station-fix-security-piracy.md — owned security equipment
+  // repelled a pirate theft attempt before it reached the player,
+  // informational only, same pattern as financial-warning/energy-warning.
+  | 'pirates-repelled'
+  // space-station-fix-resource-consumption-farming.md — early warning
+  // (reserves running low) or the actual shortage report (reserves hit
+  // zero, tourists/crew lost), same informational-only pattern as
+  // financial-warning/energy-warning.
+  | 'food-warning';
 
 // space-station-phase7a-addendum-fidgewick.md — a slug into the relevant
 // art module (e.g. app/fidgewickArt.ts) identifying an illustration to

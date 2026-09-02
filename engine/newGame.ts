@@ -8,6 +8,7 @@ import type {
   Faction,
   FactionName,
   StationInventoryItem,
+  InventoryItemCategory,
   Difficulty,
   Ship,
   ShipStatus,
@@ -25,7 +26,15 @@ import { buildRingLeader, buildStationWideLeaders, seedRingCrewPool } from './or
 import { LOOP_DURATIONS, rollCargoValue } from './mining';
 import { generateShipCallsign } from './shipNames';
 import { ALL_SUITE_NUMBERS, STARTING_OCCUPIED_SUITE_COUNT, rollGuestStayWeeks } from './suites';
-import { STARTING_PV_ARRAY_CAPACITY, STARTING_SOLAR_FILL_BY_DIFFICULTY, deriveRingEnergyDemand } from './energy';
+import { EQUIPMENT_CATALOG } from './equipmentCatalog';
+import {
+  STARTING_PV_ARRAY_CAPACITY,
+  STARTING_SOLAR_FILL_BY_DIFFICULTY,
+  deriveRingEnergyDemand,
+  GENERATOR_FUEL_ITEM_TYPE,
+  GENERATOR_FUEL_UNIT_PRICE,
+} from './energy';
+import { computeStationPopulation, FOOD_WATER_UNITS_PER_PERSON_PER_WEEK } from './farming';
 import type { OrbitalSuite } from '../types';
 
 const ALL_FACTION_NAMES: FactionName[] = [
@@ -155,6 +164,111 @@ function buildComicInventoryItems(acquiredDate: string): StationInventoryItem[] 
   }));
 }
 
+// space-station-fix-display-starting-values-difficulty.md — food/water,
+// fuel canisters, and generator fuel previously started at zero (only
+// buildComicInventoryItems ran), scaled by difficulty the same way
+// treasury already is.
+//
+// Food & water: space-station-economics.md section 7's "90 days of
+// food/water/supplies stockpile" is the pre-existing (flat, not
+// difficulty-scaled) anchor — moderate's 13 weeks lands close to that
+// figure; easy/hard spread outward from it the same way the starting
+// fleet counts do. space-station-fix-resource-consumption-farming.md wires
+// up real population-scaled weekly consumption (engine/farming.ts); the
+// starting quantity below multiplies these weeks by the real starting
+// population rather than a flat per-week unit count, so the "N weeks of
+// buffer" promise stays accurate against the new real consumption rate.
+const FOOD_WATER_STARTING_WEEKS_BY_DIFFICULTY: Record<Difficulty, number> = {
+  easy: 20,
+  moderate: 13,
+  hard: 7,
+};
+
+// Fuel canisters have no documented starting quantity or consumption
+// rate anywhere — a "few weeks' worth" pacing choice per the addendum's
+// own instruction, scaled the same easy > moderate > hard way.
+const FUEL_CANISTER_STARTING_COUNT_BY_DIFFICULTY: Record<Difficulty, number> = {
+  easy: 10,
+  moderate: 6,
+  hard: 3,
+};
+
+// Generator fuel is sized against the real post-energy-completion math,
+// not guessed: the 3 mandatory rings now demand a flat 300 EU/week
+// combined (RING_ENERGY_DEMAND_EU × 3), while starting PV supply alone
+// (STARTING_PV_ARRAY_CAPACITY × STARTING_SOLAR_FILL_BY_DIFFICULTY ×
+// PV_CONVERSION_EFFICIENCY) covers only ~89/74/59 EU of that at
+// easy/moderate/hard — without a starting fuel buffer every new game
+// would open in an immediate, unavoidable energy shortfall. These
+// quantities give roughly 17/11/6 weeks of coverage at each difficulty's
+// starting gap, tapering hard's buffer to just above
+// ENERGY_WARNING_WEEKS_OF_RUNWAY (4) rather than below it.
+const GENERATOR_FUEL_STARTING_COUNT_BY_DIFFICULTY: Record<Difficulty, number> = {
+  easy: 12,
+  moderate: 8,
+  hard: 5,
+};
+
+function buildStartingConsumableItem(
+  itemType: string,
+  category: InventoryItemCategory,
+  unitPrice: number,
+  quantity: number,
+  acquiredDate: string
+): StationInventoryItem {
+  const purchaseCost = unitPrice * quantity;
+  return {
+    id: generateId(),
+    category,
+    itemType,
+    acquiredDate,
+    condition: 1,
+    purchaseCost,
+    currentSellValue: purchaseCost * 0.85,
+    isListed: false,
+    notes: `Quantity: ${quantity}`,
+    quantity,
+  };
+}
+
+function catalogPrice(slug: string): number {
+  const entry = EQUIPMENT_CATALOG.find((e) => e.slug === slug);
+  if (!entry) throw new Error(`Unknown equipment catalog slug "${slug}".`);
+  return entry.unitPrice;
+}
+
+function buildStartingConsumables(
+  difficulty: Difficulty,
+  acquiredDate: string,
+  startingPopulation: number
+): StationInventoryItem[] {
+  return [
+    buildStartingConsumableItem(
+      'food-water',
+      'consumable-durable',
+      catalogPrice('food-water'),
+      Math.round(
+        FOOD_WATER_STARTING_WEEKS_BY_DIFFICULTY[difficulty] * startingPopulation * FOOD_WATER_UNITS_PER_PERSON_PER_WEEK
+      ),
+      acquiredDate
+    ),
+    buildStartingConsumableItem(
+      'fuel-canister',
+      'equipment',
+      catalogPrice('fuel-canister'),
+      FUEL_CANISTER_STARTING_COUNT_BY_DIFFICULTY[difficulty],
+      acquiredDate
+    ),
+    buildStartingConsumableItem(
+      GENERATOR_FUEL_ITEM_TYPE,
+      'equipment',
+      GENERATOR_FUEL_UNIT_PRICE,
+      GENERATOR_FUEL_STARTING_COUNT_BY_DIFFICULTY[difficulty],
+      acquiredDate
+    ),
+  ];
+}
+
 // space-station-mining-operations.md section 6 — starting fleet by difficulty.
 const STARTING_FLEET_COUNTS: Record<
   Difficulty,
@@ -266,6 +380,16 @@ export function createNewGame(options: NewGameOptions): SaveGame {
     Object.entries(MANDATORY_RING_SLOTS) as [keyof typeof MANDATORY_RING_SLOTS, number][]
   ).map(([type, slotIndex]) => buildMandatoryRing(type as RingType, slotIndex, gameStartDate));
 
+  // The 3 mandatory rings are already active at game start, so they're
+  // immediately staffed (real headcount), not left at an empty pool
+  // waiting on construction the way a player-built ring would be. Computed
+  // here (rather than inline below) so buildStartingConsumables can size
+  // starting food/water stock against the real starting population —
+  // space-station-fix-resource-consumption-farming.md.
+  const crewLeaders = [...rings.map(buildRingLeader), ...buildStationWideLeaders()];
+  const crewPools = rings.map((r) => seedRingCrewPool(buildEmptyCrewPool(r.id), r.type));
+  const startingPopulation = computeStationPopulation(crewLeaders, crewPools, rings, []);
+
   return {
     station: {
       id: generateId(),
@@ -292,6 +416,7 @@ export function createNewGame(options: NewGameOptions): SaveGame {
       touristReviewShuffleQueue: [],
       nextUnionNegotiationDate: addWeeks(gameStartDate, UNION_NEGOTIATION_INTERVAL_WEEKS),
       megacorpRefusalWeeksRemaining: 0,
+      foodShortageWeeks: 0,
     },
     spindle: {
       id: generateId(),
@@ -311,11 +436,8 @@ export function createNewGame(options: NewGameOptions): SaveGame {
       shortfallPenaltyPercent: 0,
     },
     rings,
-    // The 3 mandatory rings are already active at game start, so they're
-    // immediately staffed (real headcount), not left at an empty pool
-    // waiting on construction the way a player-built ring would be.
-    crewLeaders: [...rings.map(buildRingLeader), ...buildStationWideLeaders()],
-    crewPools: rings.map((r) => seedRingCrewPool(buildEmptyCrewPool(r.id), r.type)),
+    crewLeaders,
+    crewPools,
     crewSourceEvents: [],
     ships: buildStartingMiningFleet(difficulty, gameStartDate),
     factions: ALL_FACTION_NAMES.map((name) => buildFaction(name, factionAffiliation)),
@@ -323,7 +445,10 @@ export function createNewGame(options: NewGameOptions): SaveGame {
     mineralMarket: buildStartingMineralMarket(),
     supplyContracts: [],
     miningIncidents: [],
-    stationInventory: buildComicInventoryItems(gameStartDate),
+    stationInventory: [
+      ...buildComicInventoryItems(gameStartDate),
+      ...buildStartingConsumables(difficulty, gameStartDate, startingPopulation),
+    ],
     events: [],
     milestones: [],
     stationLog: [],

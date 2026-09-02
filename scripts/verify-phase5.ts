@@ -10,6 +10,8 @@ import { runWeeklyTick } from '../engine/tick';
 import { startRingConstruction, CONSTRUCTION_DURATION_WEEKS } from '../engine/ringConstruction';
 import { STATION_WIDE_ROLES, RING_TYPICAL_HEADCOUNT } from '../engine/orgChart';
 import { generateTestTask, approveTask, rejectTask, sortTaskQueue } from '../engine/morningMeeting';
+import { growInventoryQuantity } from '../engine/inventory';
+import { FOOD_WATER_ITEM_TYPE, FOOD_WATER_UNIT_PRICE } from '../engine/farming';
 import { persistSaveGame, loadSaveGame } from '../data/saveGame';
 import type { SaveGame } from '../types';
 
@@ -42,6 +44,20 @@ async function main() {
   }
   const dockingPool = save.crewPools.find((p) => p.ringId === save.rings.find((r) => r.type === 'docking-bay')!.id);
   assert(dockingPool!.count === RING_TYPICAL_HEADCOUNT['docking-bay'], 'docking bay crew pool seeded with real headcount at game start');
+
+  // space-station-fix-resource-consumption-farming.md — this test's own
+  // focus (ring-completion crew-pool seeding) is unrelated to food/water,
+  // but the 26-week unattended tick loop below is long enough that the
+  // moderate difficulty's normal starting buffer (~13 weeks) would run out
+  // partway through and start reducing crew pools — a real, intended
+  // consequence for a player who genuinely let that happen, but not what
+  // this test is checking. Top up well past what 26 weeks at this
+  // station's population could consume, so that mechanic stays out of
+  // this test's way.
+  save = {
+    ...save,
+    stationInventory: growInventoryQuantity(save.stationInventory, FOOD_WATER_ITEM_TYPE, 100_000, FOOD_WATER_UNIT_PRICE, save.station.currentDate),
+  };
 
   console.log('\n--- Building and completing a 4th ring (agriculture, slot 2) ---');
   const result = startRingConstruction(save, 2, 'agriculture');

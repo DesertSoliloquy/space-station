@@ -25,7 +25,8 @@ import {
   GENERATOR_FUEL_UNIT_PRICE,
 } from '../engine/energy';
 import { deriveHeatGenerated } from '../engine/ringPhysics';
-import { rollVacationRequest, dispatchVacation, advanceVacationShips, EARTH_TRANSPORT_COST, LUNA_TRANSPORT_COST } from '../engine/vacations';
+import { rollVacationRequest, dispatchVacation, advanceVacationingLeaders, VACATION_DURATION_WEEKS } from '../engine/vacations';
+import { addWeeks } from '../engine/gameDate';
 import { getInventoryQuantity } from '../engine/inventory';
 import { buyEquipment } from '../engine/purchasing';
 import { runWeeklyTick } from '../engine/tick';
@@ -197,11 +198,12 @@ async function main() {
   assert(lagrangeResult.error === null, 'Lagrange expansion purchase succeeds with a healthy treasury');
   assert(lagrangeResult.save.stationEnergy.lagrangeCapacity === LAGRANGE_EXPANSION_EU, 'Lagrange capacity increases by exactly LAGRANGE_EXPANSION_EU');
 
+  const generatorFuelBeforePurchase = getInventoryQuantity(purchaseSave.stationInventory, 'generator-fuel');
   const fuelResult = buyGeneratorFuel(purchaseSave, 4);
   assert(fuelResult.error === null, 'generator fuel purchase succeeds with a healthy treasury');
   assert(
-    getInventoryQuantity(fuelResult.save.stationInventory, 'generator-fuel') === 4,
-    'generator fuel inventory increases by the purchased quantity'
+    getInventoryQuantity(fuelResult.save.stationInventory, 'generator-fuel') === generatorFuelBeforePurchase + 4,
+    'generator fuel inventory increases by exactly the purchased quantity'
   );
   assert(
     fuelResult.save.station.treasury === purchaseSave.station.treasury - GENERATOR_FUEL_UNIT_PRICE * 4,
@@ -264,20 +266,15 @@ async function main() {
   assert(buyLagrangeExpansion(brokeSave).error !== null, 'Lagrange expansion is blocked while treasury is negative');
   assert(buyGeneratorFuel(brokeSave, 1).error !== null, 'generator fuel purchase is blocked while treasury is negative');
 
-  console.log('\n--- Vacations: request generation ---');
+  console.log('\n--- space-station-fix-vacation-ships.md: Vacations: request generation ---');
   let sawEarth = false;
   let sawLuna = false;
   for (let i = 0; i < 2000 && !(sawEarth && sawLuna); i++) {
     const task = rollVacationRequest(save.crewLeaders, '2101-02-01');
     if (!task) continue;
-    if (task.source === 'vacation-earth') {
-      sawEarth = true;
-      assert(task.cost === EARTH_TRANSPORT_COST, 'an Earth vacation task costs exactly EARTH_TRANSPORT_COST');
-    }
-    if (task.source === 'vacation-luna') {
-      sawLuna = true;
-      assert(task.cost === LUNA_TRANSPORT_COST, 'a Luna vacation task costs exactly LUNA_TRANSPORT_COST');
-    }
+    if (task.source === 'vacation-earth') sawEarth = true;
+    if (task.source === 'vacation-luna') sawLuna = true;
+    assert(task.cost === 0, 'a vacation task never carries a cost — vacation capacity is always available, free of charge');
     assert(save.crewLeaders.some((l) => l.id === task.relatedEntityId), 'every generated vacation task names a real crew leader as relatedEntityId');
   }
   assert(sawEarth, 'an Earth vacation request was generated at least once across 2000 rolls');
@@ -302,13 +299,14 @@ async function main() {
   }
   assert(!anyTaskWhenNoneActive, 'no vacation task is ever generated when every leader is already away, across 500 rolls');
 
-  console.log('\n--- Vacations: approve dispatches a ship and marks the leader on-vacation ---');
+  console.log('\n--- space-station-fix-vacation-ships.md: Vacations: approve marks the leader on-vacation, no ship, no cost ---');
   const leader = save.crewLeaders[0];
+  const shipCountBeforeApproval = save.ships.length;
   const vacationTask: MorningMeetingTask = {
     id: 'vacation-task-1',
     title: `Vacation request: ${leader.name}`,
     description: 'test',
-    cost: EARTH_TRANSPORT_COST,
+    cost: 0,
     timeframeWeeks: 1,
     createdDate: save.station.currentDate,
     status: 'pending',
@@ -322,15 +320,16 @@ async function main() {
   const approveResult = approveTask(gameWithTask, vacationTask.id);
   assert(approveResult.error === null, 'approving a vacation task succeeds');
   assert(
-    approveResult.save.station.treasury === gameWithTask.station.treasury - EARTH_TRANSPORT_COST,
-    'treasury drops by exactly the Earth transport cost on approval'
+    approveResult.save.station.treasury === gameWithTask.station.treasury,
+    'approving a vacation costs nothing — treasury is untouched'
   );
+  assert(approveResult.save.ships.length === shipCountBeforeApproval, 'no ship is created by approving a vacation request');
   const dispatchedLeader = approveResult.save.crewLeaders.find((l) => l.id === leader.id)!;
   assert(dispatchedLeader.status === 'on-vacation', "the requesting leader's status flips to 'on-vacation' on approval");
-  const dispatchedShip = approveResult.save.ships.find((s) => s.type === 'earth-transport');
-  assert(!!dispatchedShip, 'a new earth-transport ship was created and added to the fleet');
-  assert(dispatchedShip!.status === 'in-transit', 'the new ship starts in-transit');
-  assert(dispatchedShip!.assignedCrewLeaderId === leader.id, 'the ship is tagged with the vacationing leader');
+  assert(
+    dispatchedLeader.vacationReturnDate === addWeeks(gameWithTask.station.currentDate, VACATION_DURATION_WEEKS),
+    'vacationReturnDate is set to exactly VACATION_DURATION_WEEKS (2) after the approval date'
+  );
   assert(
     approveResult.save.stationLog.some((e) => e.category === 'vacation' && e.body.includes('departed')),
     'a departure vacation log entry was recorded'
@@ -344,27 +343,24 @@ async function main() {
     rejectResult.save.crewLeaders.find((l) => l.id === leader.id)!.status === 'active',
     'the leader stays active when the vacation request is rejected'
   );
-  assert(rejectResult.save.ships.every((s) => s.type !== 'earth-transport'), 'no ship is created when the vacation request is rejected');
+  assert(rejectResult.save.ships.length === shipCountBeforeApproval, 'no ship is created when the vacation request is rejected either');
 
-  console.log('\n--- Vacations: the ship returns after its trip duration, restoring the leader to active ---');
-  let dispatchState = dispatchVacation(save.ships, save.crewLeaders, vacationTask, save.station.currentDate);
-  assert(dispatchState.crewLeaders.find((l) => l.id === leader.id)!.status === 'on-vacation', 'dispatchVacation marks the leader on-vacation directly');
-  let tripShip = dispatchState.ships.find((s) => s.type === 'earth-transport')!;
-  const tripDurationWeeks = tripShip.weeksUntilArrival!;
-  let returnedLogEntries: ReturnType<typeof advanceVacationShips>['logEntries'] = [];
-  for (let week = 0; week < tripDurationWeeks; week++) {
-    const result = advanceVacationShips(dispatchState.ships, dispatchState.crewLeaders, `2101-03-${String(week + 1).padStart(2, '0')}`);
-    dispatchState = { ships: result.ships, crewLeaders: result.crewLeaders };
+  console.log('\n--- space-station-fix-vacation-ships.md: Vacations: the leader returns after exactly VACATION_DURATION_WEEKS, no ship involved ---');
+  let dispatchedLeaders = dispatchVacation(save.crewLeaders, vacationTask, save.station.currentDate);
+  const onVacationLeader = dispatchedLeaders.find((l) => l.id === leader.id)!;
+  assert(onVacationLeader.status === 'on-vacation', 'dispatchVacation marks the leader on-vacation directly');
+  assert(VACATION_DURATION_WEEKS === 2, 'vacation duration is exactly 2 weeks, per the addendum');
+  let returnedLogEntries: ReturnType<typeof advanceVacationingLeaders>['logEntries'] = [];
+  for (let week = 1; week <= VACATION_DURATION_WEEKS; week++) {
+    const weekDate = addWeeks(save.station.currentDate, week);
+    const result = advanceVacationingLeaders(dispatchedLeaders, weekDate);
+    dispatchedLeaders = result.crewLeaders;
     returnedLogEntries = returnedLogEntries.concat(result.logEntries);
   }
-  const returnedShip = dispatchState.ships.find((s) => s.type === 'earth-transport')!;
-  assert(returnedShip.status === 'docked', 'the ship is docked after its full trip duration elapses');
-  assert(returnedShip.weeksUntilArrival === null, 'weeksUntilArrival is cleared once docked');
-  assert(
-    dispatchState.crewLeaders.find((l) => l.id === leader.id)!.status === 'active',
-    'the leader is restored to active once the ship returns'
-  );
-  assert(returnedLogEntries.some((e) => e.category === 'vacation' && e.body.includes('back on station')), 'a return vacation log entry was recorded');
+  const returnedLeader = dispatchedLeaders.find((l) => l.id === leader.id)!;
+  assert(returnedLeader.status === 'active', 'the leader is restored to active once VACATION_DURATION_WEEKS has elapsed');
+  assert(returnedLeader.vacationReturnDate === null, 'vacationReturnDate is cleared once the leader is back');
+  assert(returnedLogEntries.some((e) => e.category === 'vacation' && e.body.includes('resumed')), 'a return vacation log entry was recorded');
 
   console.log('\n--- Persisting and reloading through SQLite ---');
   const finalSave: SaveGame = {
@@ -389,11 +385,12 @@ async function main() {
   assert(reloaded.stationEnergy.lagrangeCapacity === 70, 'lagrangeCapacity round-trips through SQLite');
   assert(Math.abs(reloaded.stationEnergy.solarFillPercent - 0.62) < 1e-9, 'solarFillPercent round-trips through SQLite');
   assert(Math.abs(reloaded.stationEnergy.shortfallPenaltyPercent - 0.08) < 1e-9, 'shortfallPenaltyPercent round-trips through SQLite');
-  const reloadedShip = reloaded.ships.find((s) => s.type === 'earth-transport');
-  assert(!!reloadedShip, 'the dispatched earth-transport ship round-trips through SQLite');
-  assert(reloadedShip!.assignedCrewLeaderId === leader.id, 'assignedCrewLeaderId round-trips on the vacation ship');
   const reloadedLeader = reloaded.crewLeaders.find((l) => l.id === leader.id);
   assert(reloadedLeader?.status === 'on-vacation', "the vacationing leader's status round-trips as 'on-vacation'");
+  assert(
+    reloadedLeader?.vacationReturnDate === dispatchedLeader.vacationReturnDate,
+    'vacationReturnDate round-trips through SQLite'
+  );
 
   console.log('\nAll Phase 9 energy/vacations checks passed.');
 }

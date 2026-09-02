@@ -12,17 +12,19 @@ import MiningOperationsScreen from './MiningOperationsScreen';
 import StationNewsScreen from './StationNewsScreen';
 import FinancialDisclosuresScreen from './FinancialDisclosuresScreen';
 import AchievementsScreen from './AchievementsScreen';
+import SellScreen from './SellScreen';
 
 interface StationCommandScreenProps {
   save: SaveGame;
   db: SqlDatabase;
 }
 
-type ActiveTab = 'status' | 'purchasing' | 'mining' | 'news' | 'financials' | 'achievements';
+type ActiveTab = 'status' | 'purchasing' | 'sell' | 'mining' | 'news' | 'financials' | 'achievements';
 
 const TABS: { id: ActiveTab; label: string }[] = [
   { id: 'status', label: 'Status' },
   { id: 'purchasing', label: 'Purchasing' },
+  { id: 'sell', label: 'Sell' },
   { id: 'mining', label: 'Mining' },
   { id: 'news', label: 'News' },
   { id: 'financials', label: 'Financials' },
@@ -85,7 +87,7 @@ export default function StationCommandScreen({ save, db }: StationCommandScreenP
           <View style={styles.headerDivider} />
           <View style={styles.headerStat}>
             <Text style={styles.headerStatLabel}>Cash on hand</Text>
-            <Text style={styles.headerCash}>${save.station.treasury.toLocaleString()}</Text>
+            <Text style={styles.headerCash}>${Math.round(save.station.treasury).toLocaleString()}</Text>
           </View>
           <Pressable
             style={[styles.advanceButton, shadow.emphasis, isAdvancingWeek && styles.advanceButtonDisabled]}
@@ -107,6 +109,7 @@ export default function StationCommandScreen({ save, db }: StationCommandScreenP
           milestones={save.milestones}
         />
       )}
+      {activeTab === 'sell' && <SellScreen db={db} save={save} />}
       {activeTab === 'mining' && <MiningOperationsScreen db={db} save={save} />}
       {activeTab === 'news' && <StationNewsScreen save={save} />}
       {activeTab === 'financials' && <FinancialDisclosuresScreen save={save} />}

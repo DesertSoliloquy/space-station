@@ -34,6 +34,9 @@ const CATEGORY_LABELS: Record<StationLogCategory, string> = {
   'financial-warning': 'Financial Warning',
   'energy-warning': 'Energy Warning',
   vacation: 'Vacation',
+  'equipment-sale': 'Equipment Sale',
+  'pirates-repelled': 'Pirates Repelled',
+  'food-warning': 'Food & Water Warning',
 };
 
 // space-station-phase7a-newspaper.md: a Station News / Log screen showing

@@ -13,13 +13,30 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, radius, shadow, font } from './theme';
+import type { Difficulty } from '../types';
 
 const LANDSCAPE_BACKGROUND = require('../assets/screens/start-screen_landscape.webp');
 const PORTRAIT_BACKGROUND = require('../assets/screens/start-screen_portrait.webp');
 
 interface StartScreenProps {
-  onConfirm: (stationName: string, stationDirectorName: string) => void;
+  onConfirm: (stationName: string, stationDirectorName: string, difficulty: Difficulty) => void;
 }
+
+const DIFFICULTIES: Difficulty[] = ['easy', 'moderate', 'hard'];
+
+const DIFFICULTY_LABELS: Record<Difficulty, string> = {
+  easy: 'Easy',
+  moderate: 'Moderate',
+  hard: 'Hard',
+};
+
+// space-station-economics.md section 7 — starting-conditions summary,
+// paraphrased for a one-line pick description.
+const DIFFICULTY_DESCRIPTIONS: Record<Difficulty, string> = {
+  easy: 'More starting cash, a bigger fleet, and a fuller solar array.',
+  moderate: 'A balanced start — enough for the mandatory rings plus one more.',
+  hard: 'Tight from day one — mandatory rings only, a smaller fleet.',
+};
 
 // space-station-phase3-start-status-screens.md: the start screen. Background
 // art orientation follows the device's current orientation (useWindowDimensions,
@@ -34,6 +51,7 @@ export default function StartScreen({ onConfirm }: StartScreenProps) {
   const insets = useSafeAreaInsets();
   const [stationName, setStationName] = useState('');
   const [directorName, setDirectorName] = useState('');
+  const [difficulty, setDifficulty] = useState<Difficulty>('moderate');
   const [howToVisible, setHowToVisible] = useState(false);
 
   return (
@@ -85,7 +103,23 @@ export default function StartScreen({ onConfirm }: StartScreenProps) {
             autoCorrect={false}
             maxLength={40}
           />
-          <Pressable style={styles.confirmButton} onPress={() => onConfirm(stationName, directorName)}>
+          <Text style={styles.label}>Difficulty</Text>
+          <View style={styles.difficultyRow}>
+            {DIFFICULTIES.map((d) => (
+              <Pressable
+                key={d}
+                style={[styles.difficultyButton, difficulty === d && styles.difficultyButtonActive]}
+                onPress={() => setDifficulty(d)}
+              >
+                <Text style={[styles.difficultyButtonText, difficulty === d && styles.difficultyButtonTextActive]}>
+                  {DIFFICULTY_LABELS[d]}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={styles.difficultyDescription}>{DIFFICULTY_DESCRIPTIONS[difficulty]}</Text>
+
+          <Pressable style={styles.confirmButton} onPress={() => onConfirm(stationName, directorName, difficulty)}>
             <Text style={styles.confirmButtonText}>Confirm</Text>
           </Pressable>
         </View>
@@ -175,6 +209,40 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontSize: 16,
     fontFamily: font.body,
+  },
+  difficultyRow: {
+    flexDirection: 'row',
+    width: '100%',
+    maxWidth: 420,
+    gap: spacing[2],
+  },
+  difficultyButton: {
+    flex: 1,
+    alignItems: 'center',
+    backgroundColor: 'rgba(10,14,26,0.7)',
+    borderColor: colors.accent[500],
+    borderWidth: 1,
+    borderRadius: radius.sm,
+    paddingVertical: 10,
+  },
+  difficultyButtonActive: {
+    backgroundColor: colors.accent[500],
+  },
+  difficultyButtonText: {
+    color: colors.textPrimary,
+    fontSize: 14,
+    fontFamily: font.bodySemiBold,
+  },
+  difficultyButtonTextActive: {
+    color: colors.bg,
+  },
+  difficultyDescription: {
+    width: '100%',
+    maxWidth: 420,
+    color: colors.textSecondary,
+    fontSize: 13,
+    fontFamily: font.body,
+    textAlign: 'center',
   },
   confirmButton: {
     backgroundColor: colors.accent[500],

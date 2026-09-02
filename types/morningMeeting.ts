@@ -29,7 +29,12 @@ export type MorningMeetingTaskSource =
   // transport (ship types priced in economics.md section 4 but otherwise
   // never given a gameplay function until this).
   | 'vacation-earth'
-  | 'vacation-luna';
+  | 'vacation-luna'
+  // space-station-fix-expand-sell-screen.md — "Staff meeting approval is
+  // required before selling" (economics.md section 14): listing an item
+  // on the Sell screen creates a pending task with a negative cost
+  // (approving grants the sale proceeds), rather than selling immediately.
+  | 'equipment-sale';
 
 // space-station-content-design.md section 1.3 / space-station-phase5-crew.md:
 // staff bring tasks with a cost/timeframe for the Station Director to

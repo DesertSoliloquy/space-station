@@ -5,7 +5,7 @@ import type { SaveGame, Ship, ShipType, MineralMarket, MineralType, BudgetLedger
 import { generateId } from './id';
 import { getInventoryQuantity, consumeInventoryQuantity } from './inventory';
 import { formatShipDisplayName, generateShipCallsign } from './shipNames';
-import { isRestrictedSpending, RESTRICTED_SPENDING_MESSAGE } from './economy';
+import { isRestrictedSpending, RESTRICTED_SPENDING_MESSAGE, computeSellValue } from './economy';
 import { promoteWaitingShips, countDockedShips } from './dockingBay';
 
 export type MiningDestination = 'luna' | 'belt';
@@ -67,18 +67,11 @@ export const CONDITION_LOSS_PER_CYCLE: Record<MiningDestination, number> = {
 };
 
 // space-station-economics.md "Sell price formula" / space-station-phase1-
-// data-model.md: `sellValue = purchaseCost × conditionFactor × ageFactor`,
-// conditionFactor 0.15 (worn out) to 0.85 (lightly used), ageFactor 1.0
-// (new) declining to 0.4 after 30 game-years. Ship.condition is a raw
-// 0.0-1.0 wear stat (1 = brand new), linearly mapped onto that 0.15-0.85
-// band; Ship.age is in weeks (see AGE_WEEKS_PER_CYCLE), converted against
-// a 52-week year (matching this codebase's existing convention, e.g.
-// engine/payroll.ts's UNION_NEGOTIATION_INTERVAL_WEEKS).
-const CONDITION_FACTOR_MIN = 0.15;
-const CONDITION_FACTOR_MAX = 0.85;
-const AGE_FACTOR_MIN = 0.4;
-const AGE_FACTOR_FULL_DEPRECIATION_WEEKS = 30 * 52;
-
+// data-model.md's sell-price formula (engine/economy.ts's computeSellValue,
+// shared with the general Sell screen — space-station-fix-expand-sell-
+// screen.md). Ship.condition is a raw 0.0-1.0 wear stat (1 = brand new);
+// Ship.age is in weeks (see AGE_WEEKS_PER_CYCLE).
+//
 /** space-station-addendum-mining-wear.md — replaces the old flat $20M
  * placeholder (economics.md section 14's "Broken mining craft | Salvage
  * value | $8M–$35M" was previously just approximated at its midpoint,
@@ -88,12 +81,7 @@ const AGE_FACTOR_FULL_DEPRECIATION_WEEKS = 30 * 52;
  * sell value lands near the low end of that documented range, which is
  * the intended outcome, not a bug to reconcile against the threshold. */
 export function computeMiningCraftSellValue(ship: Ship): number {
-  const conditionFactor = CONDITION_FACTOR_MIN + ship.condition * (CONDITION_FACTOR_MAX - CONDITION_FACTOR_MIN);
-  const ageFactor = Math.max(
-    AGE_FACTOR_MIN,
-    1 - (ship.age / AGE_FACTOR_FULL_DEPRECIATION_WEEKS) * (1 - AGE_FACTOR_MIN)
-  );
-  return MINING_CRAFT_PRICE * conditionFactor * ageFactor;
+  return computeSellValue(MINING_CRAFT_PRICE, ship.condition, ship.age);
 }
 
 // space-station-mining-operations.md section 2 — full loop timeline. This

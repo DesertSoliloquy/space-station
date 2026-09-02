@@ -9,7 +9,6 @@ import { unlinkSync, existsSync } from 'node:fs';
 import { openNodeSqliteDb } from '../data/sqlite/nodeSqliteDriver';
 import { createNewGame } from '../engine/newGame';
 import { advanceMiningFleet, dispatchShip, buyMiningCraft, MINING_CRAFT_PRICE } from '../engine/mining';
-import { advanceVacationShips, dispatchVacation } from '../engine/vacations';
 import {
   computeDockingBayCapacity,
   countDockedShips,
@@ -22,7 +21,7 @@ import {
 import { computeWeeklyShipOperatingExpense, SHIP_WEEKLY_OPEX_DOCKED, SHIP_WEEKLY_OPEX_ACTIVE } from '../engine/economy';
 import { buyEquipment } from '../engine/purchasing';
 import { persistSaveGame, loadSaveGame } from '../data/saveGame';
-import type { SaveGame, Ship, MorningMeetingTask } from '../types';
+import type { SaveGame, Ship } from '../types';
 
 const DB_PATH = './scripts/.verify-phase9-docking-bay-capacity.sqlite';
 
@@ -165,46 +164,11 @@ async function main() {
     'a freshly-purchased craft starts docked regardless of current bay occupancy'
   );
 
-  console.log('\n--- The docking bay pool is shared across ship types (mining + vacation) ---');
-  const leader = save.crewLeaders[0];
-  const vacationTask: MorningMeetingTask = {
-    id: 'vacation-task-capacity-test',
-    title: 'test',
-    description: 'test',
-    cost: 0,
-    timeframeWeeks: 1,
-    createdDate: save.station.currentDate,
-    status: 'pending',
-    approvedDate: null,
-    resolvedDate: null,
-    source: 'vacation-earth',
-    relatedEntityId: leader.id,
-    rejectionConsequence: null,
-  };
-  const dispatched = dispatchVacation([], [leader], vacationTask, save.station.currentDate);
-  let vacationShip = dispatched.ships[0];
-  vacationShip = { ...vacationShip, weeksUntilArrival: 1 };
-  // 8 unrelated mining craft already occupy the whole bay.
-  const eightDockedMiningCraft: Ship[] = Array.from({ length: 8 }, (_, i) => ({
-    ...makeInboundLunaCraft(100 + i),
-    status: 'docked' as const,
-    weeksUntilArrival: null,
-  }));
-  const sharedPoolTick = advanceVacationShips(
-    [...eightDockedMiningCraft, vacationShip],
-    dispatched.crewLeaders,
-    '2101-02-01',
-    8
-  );
-  const returnedVacationShip = sharedPoolTick.ships.find((s) => s.id === vacationShip.id)!;
-  assert(
-    returnedVacationShip.status === 'waiting-to-dock',
-    'a returning vacation ship waits too when mining craft alone already fill the shared pool'
-  );
-  assert(
-    sharedPoolTick.crewLeaders.find((l) => l.id === leader.id)!.status === 'active',
-    "the leader is still restored to 'active' even though their ship is waiting, not docked — this addendum is about ships, not crew"
-  );
+  // space-station-fix-vacation-ships.md — vacations no longer charter a
+  // ship at all (no cost, no fleet-capacity check "for this specific
+  // feature"), so there's no longer a vacation-ship/mining-craft shared
+  // docking-bay pool to test here; that coverage moved to
+  // engine/vacations.ts's own behavior in verify-phase9-energy-vacations.ts.
 
   console.log('\n--- promoteWaitingShips is a safe no-op with no waiting ships or no free capacity ---');
   assert(promoteWaitingShips(save.ships, save.rings) !== undefined, 'promoteWaitingShips runs without error on a save with nothing waiting');

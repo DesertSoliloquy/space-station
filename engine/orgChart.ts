@@ -50,6 +50,7 @@ export function buildRingLeader(ring: Ring): CrewLeader {
     morale: 75,
     traits: [],
     tenureWeeks: 0,
+    vacationReturnDate: null,
   };
 }
 
@@ -65,6 +66,7 @@ export function buildStationWideLeader(role: CrewLeaderRole): CrewLeader {
     morale: 75,
     traits: [],
     tenureWeeks: 0,
+    vacationReturnDate: null,
   };
 }
 

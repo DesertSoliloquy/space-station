@@ -23,6 +23,21 @@ function assert(condition: unknown, message: string): asserts condition {
   console.log(`OK:   ${message}`);
 }
 
+// space-station-addendum-megacorp-refusal.md — alien-pod purchases carry
+// a rare (8%) refusal chance; this test is about milestone-unlock
+// mechanics, not the refusal roll itself, so retry with the refusal flag
+// cleared rather than letting an unlucky roll make an unrelated test
+// flaky (10 retries drops failure odds to ~0.08^10, effectively zero).
+function buyAlienPodIgnoringRefusal(save: SaveGame): ReturnType<typeof buyEquipment> {
+  let attemptSave = save;
+  for (let i = 0; i < 10; i++) {
+    const result = buyEquipment(attemptSave, 'alien-energy-pod', 0, 1);
+    if (result.error === null) return result;
+    attemptSave = { ...attemptSave, station: { ...attemptSave.station, megacorpRefusalWeeksRemaining: 0 } };
+  }
+  return buyEquipment(attemptSave, 'alien-energy-pod', 0, 1);
+}
+
 async function main() {
   if (existsSync(DB_PATH)) unlinkSync(DB_PATH);
 
@@ -45,7 +60,7 @@ async function main() {
 
   console.log('\n--- buyEquipment: purchasing an alien energy pod unlocks it immediately ---');
   const treasuryForPod = { ...save, station: { ...save.station, treasury: 200_000_000 } };
-  const buyResult = buyEquipment(treasuryForPod, 'alien-energy-pod', 0, 1);
+  const buyResult = buyAlienPodIgnoringRefusal(treasuryForPod);
   assert(buyResult.error === null, 'buying an alien energy pod succeeds');
   assert(buyResult.newlyUnlocked.length === 1, 'buyEquipment surfaces exactly one newly-unlocked milestone');
   assert(buyResult.newlyUnlocked[0].id === 'not-made-on-earth', 'the newly-unlocked entry is Not Made on Earth');
@@ -59,7 +74,7 @@ async function main() {
   save = buyResult.save;
 
   console.log('\n--- A second purchase does not unlock it again or duplicate the row ---');
-  const secondBuy = buyEquipment({ ...save, station: { ...save.station, treasury: 200_000_000 } }, 'alien-energy-pod', 0, 1);
+  const secondBuy = buyAlienPodIgnoringRefusal({ ...save, station: { ...save.station, treasury: 200_000_000 } });
   assert(secondBuy.error === null, 'buying a second pod succeeds');
   assert(secondBuy.newlyUnlocked.length === 0, 'no re-unlock on a second purchase of the same item');
   assert(

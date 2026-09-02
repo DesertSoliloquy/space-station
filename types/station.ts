@@ -55,6 +55,10 @@ export interface Station {
    * pod purchase attempt is refused; decrements by 1 each tick, floored
    * at 0 (not refused). */
   megacorpRefusalWeeksRemaining: number;
+  /** space-station-fix-resource-consumption-farming.md — consecutive weeks
+   * food/water stores have sat at zero. Drives the tourist/crew-loss ramp
+   * (engine/farming.ts); resets to 0 the moment stores are non-zero again. */
+  foodShortageWeeks: number;
 }
 
 /** Central hub structure. One row per station. */

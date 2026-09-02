@@ -13,6 +13,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { getDb } from './data/sqlite/expoDriver';
 import { useGameStore } from './store/gameStore';
 import type { SqlDatabase } from './data/sqlite/types';
+import type { Difficulty } from './types';
 import StartScreen from './app/StartScreen';
 import StationCommandScreen from './app/StationCommandScreen';
 
@@ -87,14 +88,14 @@ export default function App() {
     return () => clearInterval(id);
   }, [save?.gameClock.realMinutesPerGameWeek, advanceOneWeek]);
 
-  const handleConfirmStart = async (stationName: string, stationDirectorName: string) => {
+  const handleConfirmStart = async (stationName: string, stationDirectorName: string, difficulty: Difficulty) => {
     const db = dbRef.current;
     if (!db) return;
     await startNewGame(db, {
       stationName: stationName.trim() || 'Unnamed Station',
       stationDirectorName: stationDirectorName.trim(),
       factionAffiliation: 'earthling-us',
-      difficulty: 'moderate',
+      difficulty,
       gameStartDate: new Date().toISOString().slice(0, 10),
     });
   };

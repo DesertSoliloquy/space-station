@@ -56,6 +56,14 @@ const CATASTROPHIC_FAILURE_CHANCE_PER_TICK = 0.0006;
 const MEGACORP_HELP_GRANT_RANGE: [number, number] = [1_000_000, 8_000_000];
 const MEGACORP_HINDRANCE_COST_RANGE: [number, number] = [2_000_000, 10_000_000];
 const PIRATE_THEFT_SECURITY_COST_RANGE: [number, number] = [500_000, 2_500_000];
+// space-station-fix-security-piracy.md — owned security-equipment units
+// give the station a chance to repel a theft attempt outright before it
+// ever reaches the player, scaling per unit and capped short of 100% so
+// security is a strong deterrent, never a guarantee. Not specified in the
+// doc — a pacing choice relative to security equipment's $1.1M unit price
+// (engine/equipmentCatalog.ts): 6 units (~$6.6M) reaches the cap.
+const SECURITY_BLOCK_CHANCE_PER_UNIT = 0.15;
+const SECURITY_BLOCK_CHANCE_CAP = 0.85;
 const PIRATE_THEFT_LOSS_RANGE: [number, number] = [1_000_000, 6_000_000];
 const PIRATE_BLACK_MARKET_COST_RANGE: [number, number] = [800_000, 4_000_000];
 const BELTER_FRICTION_COST_RANGE: [number, number] = [1_000_000, 5_000_000];
@@ -112,17 +120,48 @@ export function rollMegacorpHindrance(nextDate: string): MorningMeetingTask | nu
 
 // --- Pirates/Smugglers ---
 
-export function rollPirateTheft(nextDate: string): MorningMeetingTask | null {
-  if (!rollChance(PIRATE_THEFT_CHANCE)) return null;
+export interface PirateTheftOutcome {
+  /** The usual approve/reject task — null when there's no attempt this
+   * week, or when owned security repelled the attempt before it reached
+   * the player. */
+  task: MorningMeetingTask | null;
+  /** space-station-fix-security-piracy.md — set only when an attempt
+   * occurred and was blocked by owned security equipment; an
+   * informational morning-meeting brief, not a task. */
+  repelledEntry: StationLogEntry | null;
+}
+
+export function rollPirateTheft(nextDate: string, securityEquipmentOwned: number): PirateTheftOutcome {
+  if (!rollChance(PIRATE_THEFT_CHANCE)) return { task: null, repelledEntry: null };
+
+  const blockChance = Math.min(SECURITY_BLOCK_CHANCE_CAP, securityEquipmentOwned * SECURITY_BLOCK_CHANCE_PER_UNIT);
+  if (rollChance(blockChance)) {
+    return {
+      task: null,
+      repelledEntry: {
+        id: generateId(),
+        date: nextDate,
+        category: 'pirates-repelled',
+        headline: 'Pirates repelled',
+        body: `${pick(PIRATE_THEFT_SCENARIOS)} Station security intercepted the attempt before it reached the docking bay — nothing was lost.`,
+        relatedEntityId: null,
+        imageId: null,
+      },
+    };
+  }
+
   const securityCost = Math.round(randomInRange(PIRATE_THEFT_SECURITY_COST_RANGE));
   const loss = Math.round(randomInRange(PIRATE_THEFT_LOSS_RANGE));
-  return baseTask(nextDate, {
-    title: 'Pirates/Smugglers: theft risk',
-    description: `${pick(PIRATE_THEFT_SCENARIOS)} Deploying security now costs $${securityCost.toLocaleString()} and should prevent it; declining risks a loss of roughly $${loss.toLocaleString()}.`,
-    cost: securityCost,
-    source: 'pirate-theft',
-    rejectionConsequence: { treasuryDelta: -loss, description: 'Pirates made off with station supplies.' },
-  });
+  return {
+    task: baseTask(nextDate, {
+      title: 'Pirates/Smugglers: theft risk',
+      description: `${pick(PIRATE_THEFT_SCENARIOS)} Deploying security now costs $${securityCost.toLocaleString()} and should prevent it; declining risks a loss of roughly $${loss.toLocaleString()}.`,
+      cost: securityCost,
+      source: 'pirate-theft',
+      rejectionConsequence: { treasuryDelta: -loss, description: 'Pirates made off with station supplies.' },
+    }),
+    repelledEntry: null,
+  };
 }
 
 export function rollPirateBlackMarket(nextDate: string): MorningMeetingTask | null {

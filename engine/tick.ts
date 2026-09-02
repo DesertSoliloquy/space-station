@@ -18,9 +18,15 @@
 //   6. On payday (every 2nd week), accrue biweekly crew payroll — Phase 6a.
 import type { SaveGame, BudgetLedgerEntry, CrewLeader, CrewPool } from '../types';
 import { addWeeks } from './gameDate';
-import { computeWeeklyRingOperatingExpense, computeWeeklyDebtInterest, computeWeeklyShipOperatingExpense } from './economy';
+import {
+  computeWeeklyRingOperatingExpense,
+  computeWeeklyDebtInterest,
+  computeWeeklyShipOperatingExpense,
+  RING_TOTAL_BUILD_COST,
+} from './economy';
 import { advanceCrewLeaderTenure } from './crew';
-import { advanceRingConstruction } from './ringConstruction';
+import { advanceRingConstruction, CONSTRUCTION_DURATION_WEEKS } from './ringConstruction';
+import { estimateRingMassTons } from './ringPhysics';
 import { buildRingLeader, seedRingCrewPool } from './orgChart';
 import { advanceMorningMeetingQueue } from './morningMeeting';
 import { isPayday, computeBiweeklyPayroll } from './payroll';
@@ -29,9 +35,9 @@ import { advanceMiningFleet, driftMineralMarket } from './mining';
 import { advanceSuiteOccupancy, computeWeeklySuiteMaintenance, computeWeeklySuiteRentalIncome } from './suites';
 import { advanceTourism } from './tourism';
 import { advanceEnergy, advanceRingHeat, scaleIncomeByPenalty } from './energy';
-import { rollVacationRequest, advanceVacationShips } from './vacations';
+import { rollVacationRequest, advanceVacationingLeaders } from './vacations';
 import { checkMilestones } from './milestones';
-import { computeDockingBayCapacity, promoteWaitingShips } from './dockingBay';
+import { computeDockingBayCapacity, promoteWaitingShips, countDockedShips } from './dockingBay';
 import { generateStationNewsForTick, applyTowelStoryVacancy } from './stationNews';
 import {
   rollMegacorpHelp,
@@ -48,6 +54,8 @@ import {
   advanceRefugeeGroups,
 } from './factionEvents';
 import { rollPatentDiscovery, computeWeeklyPatentRoyalty, applyResearchInterference, RESEARCH_INTERFERENCE_DELAY_WEEKS } from './patents';
+import { getInventoryQuantity } from './inventory';
+import { advanceFoodWaterStores } from './farming';
 import { computeWeeklyAlienResearchIncome, rollAlienNaturalLoss, getAlienSpecies } from './alienSpecies';
 import type { MorningMeetingTask, StationLogEntry, MiningIncident, StationEvent } from '../types';
 
@@ -55,8 +63,32 @@ import type { MorningMeetingTask, StationLogEntry, MiningIncident, StationEvent 
 // worth" of fixed costs, a direct instruction rather than an invented figure.
 const FINANCIAL_WARNING_WEEKS_OF_RUNWAY = 8;
 
+// space-station-fix-display-starting-values-difficulty.md /
+// space-station-phase1-data-model.md section 2.1c — totalAngularMomentum
+// "ticks up whenever mass is added (construction material delivered, a
+// ship docks)... down when mass leaves (undocking...)... same trigger
+// events already driving massBalance." No massBalance-disturbance
+// mechanic exists yet (out of scope here — cosmetic display only, no
+// gameplay effect per the doc), so this reads real per-week events
+// directly: ring construction material delivered (prorated over the
+// build) and the net change in docked-ship count. Magnitudes are real
+// mass converted tons→kg, except TYPICAL_SHIP_MASS_TONS, which has no
+// documented source and is a pacing choice.
+const TYPICAL_SHIP_MASS_TONS = 120;
+const TONS_TO_KG = 1000;
+
+// Spindle heat has no documented formula (unlike ring heat, which now
+// derives from real per-ring energy demand) — the spindle is the
+// station's hub/docking-bay anchor point, so this ties it to real
+// docking-bay traffic: a small baseline plus a per-docked-ship draw,
+// same "energy use produces heat" spirit as engine/energy.ts's
+// advanceRingHeat. Pacing choice, documented here since no doc specifies it.
+const SPINDLE_BASE_HEAT_JOULES = 5_000;
+const SPINDLE_HEAT_PER_DOCKED_SHIP = 200;
+
 export function runWeeklyTick(save: SaveGame): SaveGame {
   const nextDate = addWeeks(save.station.currentDate, 1);
+  const dockedShipCountBefore = countDockedShips(save.ships);
   let rings = advanceRingConstruction(save.rings, nextDate);
 
   const previousStatusById = new Map(save.rings.map((r) => [r.id, r.status]));
@@ -120,10 +152,11 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
   // since no per-ring "output" field exists to attach a per-ring penalty to.
   const energyTick = advanceEnergy(rings, save.ships, save.stationEnergy, save.stationInventory, nextDate);
 
-  // space-station-content-design.md Part 4.0 — Earth/Luna vacation ships
-  // in transit count down and return the requesting leader to 'active'.
-  const vacationShipTick = advanceVacationShips(miningTick.ships, crewLeaders, nextDate, dockingBayCapacity);
-  const crewLeadersAfterVacation = vacationShipTick.crewLeaders;
+  // space-station-content-design.md Part 4.0, corrected by space-station-
+  // fix-vacation-ships.md — on-vacation leaders return to 'active' once
+  // their fixed return date arrives. No ship or docking-bay involvement.
+  const vacationLeaderTick = advanceVacationingLeaders(crewLeaders, nextDate);
+  const crewLeadersAfterVacation = vacationLeaderTick.crewLeaders;
   const vacationTask = rollVacationRequest(crewLeadersAfterVacation, nextDate);
 
   const suiteOccupancyTick = advanceSuiteOccupancy(save.orbitalSuites, nextDate);
@@ -148,14 +181,18 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
   let patents = save.patents;
   let events: StationEvent[] = save.events;
   let pendingFollowupsWithFaction = pendingLogFollowups;
-  let shipsAfterSeizure = vacationShipTick.ships;
+  let shipsAfterSeizure = miningTick.ships;
 
   const megacorpHelp = rollMegacorpHelp(nextDate);
   if (megacorpHelp) newTasks.push(megacorpHelp);
   const megacorpHindrance = rollMegacorpHindrance(nextDate);
   if (megacorpHindrance) newTasks.push(megacorpHindrance);
-  const pirateTheft = rollPirateTheft(nextDate);
-  if (pirateTheft) newTasks.push(pirateTheft);
+  const pirateTheftOutcome = rollPirateTheft(
+    nextDate,
+    getInventoryQuantity(save.stationInventory, 'security-equipment')
+  );
+  if (pirateTheftOutcome.task) newTasks.push(pirateTheftOutcome.task);
+  if (pirateTheftOutcome.repelledEntry) factionLogEntries.push(pirateTheftOutcome.repelledEntry);
   const pirateBlackMarket = rollPirateBlackMarket(nextDate);
   if (pirateBlackMarket) newTasks.push(pirateBlackMarket);
   const belterFriction = rollBelterFriction(nextDate);
@@ -374,6 +411,37 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     });
   }
 
+  // space-station-fix-display-starting-values-difficulty.md — station-wide
+  // physics aggregate, wired up for the first time. See the constants'
+  // own comments above for the reasoning behind each formula.
+  const dockedShipCountAfter = countDockedShips(shipsAfterSeizure);
+  const constructionMassTonsThisWeek = rings
+    .filter((r) => r.status === 'under-construction')
+    .reduce((sum, r) => sum + estimateRingMassTons(RING_TOTAL_BUILD_COST[r.type]) / CONSTRUCTION_DURATION_WEEKS, 0);
+  const dockedShipCountDelta = dockedShipCountAfter - dockedShipCountBefore;
+  const angularMomentumDelta = (constructionMassTonsThisWeek + dockedShipCountDelta * TYPICAL_SHIP_MASS_TONS) * TONS_TO_KG;
+  const nextTotalAngularMomentum = Math.max(0, save.station.totalAngularMomentum + angularMomentumDelta);
+
+  const spindleHeatGenerated = SPINDLE_BASE_HEAT_JOULES + dockedShipCountAfter * SPINDLE_HEAT_PER_DOCKED_SHIP;
+  const spindleRadiatorEfficiency = save.station.massBalance;
+
+  // space-station-fix-resource-consumption-farming.md — real weekly food/
+  // water consumption (population-scaled) minus farming production, drawn
+  // against this week's fully-settled rings/crewPools/stationInventory so
+  // "this week's population" is what actually consumes; any shortage
+  // consequence (tourists/crew leaving) shows up starting next week via
+  // the rings/crewPools this produces, same as every other tick phase's
+  // "this week's inputs produce next week's state" idiom.
+  const foodWaterTick = advanceFoodWaterStores(
+    crewLeadersAfterVacation,
+    crewPoolsAfterRefugees,
+    rings,
+    orbitalSuites,
+    energyTick.stationInventory,
+    save.station.foodShortageWeeks,
+    nextDate
+  );
+
   const nextSave: SaveGame = {
     ...save,
     station: {
@@ -387,14 +455,22 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
       // space-station-addendum-megacorp-refusal.md — clears itself
       // automatically 1-2 weeks after a refusal, no player action needed.
       megacorpRefusalWeeksRemaining: Math.max(0, save.station.megacorpRefusalWeeksRemaining - 1),
+      totalAngularMomentum: nextTotalAngularMomentum,
+      foodShortageWeeks: foodWaterTick.foodShortageWeeks,
+    },
+    spindle: {
+      ...save.spindle,
+      heatGenerated: spindleHeatGenerated,
+      heatRadiated: spindleHeatGenerated * spindleRadiatorEfficiency,
+      radiatorEfficiency: spindleRadiatorEfficiency,
     },
     gameClock: {
       ...save.gameClock,
       gameCurrentDate: nextDate,
     },
-    rings,
+    rings: foodWaterTick.rings,
     crewLeaders: crewLeadersAfterVacation,
-    crewPools: crewPoolsAfterRefugees,
+    crewPools: foodWaterTick.crewPools,
     crewSourceEvents: [...save.crewSourceEvents, ...refugeeTick.crewSourceEvents],
     ships: shipsAfterSeizure,
     mineralMarket,
@@ -405,7 +481,7 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
     refugeeGroups: refugeeTick.refugeeGroups,
     alienDiscoveries,
     stationEnergy: energyTick.stationEnergy,
-    stationInventory: energyTick.stationInventory,
+    stationInventory: foodWaterTick.stationInventory,
     budgetLedger: [...save.budgetLedger, ...ledgerEntries],
     stationLog: [
       ...save.stationLog,
@@ -416,7 +492,8 @@ export function runWeeklyTick(save: SaveGame): SaveGame {
       ...alienLossLogEntries,
       ...financialWarningLogEntries,
       ...energyTick.logEntries,
-      ...vacationShipTick.logEntries,
+      ...vacationLeaderTick.logEntries,
+      ...foodWaterTick.logEntries,
     ],
     touristReviews: [...save.touristReviews, ...news.touristReviews],
     pendingLogFollowups: pendingFollowupsWithFaction,
